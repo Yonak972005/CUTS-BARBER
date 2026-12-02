@@ -7,6 +7,7 @@ const empleadosRoutes = require('./rutas/empleados');
 const usuariosRoutes = require('./rutas/usuarios');
 const citasRoutes = require('./rutas/citas');
 const autenticacionRoutes = require('./rutas/autenticacion');
+const { autenticar } = require('./middleware/autenticacion');
 
 // Inicializar Express
 const app = express();
@@ -50,37 +51,12 @@ app.get('/', (req, res) => {
     res.send('Servidor Backend funcionando correctamente');
 });
 
-// RUTA PROTEGIDA DE PRUEBA
-app.get('/api/protegida', (req, res) => {
-
-    // Obtener el token del encabezado Authorization
-    const authHeader = req.headers.authorization;
-
-    if (!authHeader || !authHeader.startsWith('Bearer ')) {
-        return res.status(401).json({
-            mensaje: 'No se proporcionó un token válido'
-        });
-    }
-
-    const token = authHeader.split(' ')[1];
-
-    try {
-        // Verificar el token
-        const usuario = require('jsonwebtoken').verify(
-            token,
-            process.env.JWT_SECRET
-        );
-
-        res.status(200).json({
-            mensaje: 'Acceso autorizado',
-            usuario
-        });
-
-    } catch (error) {
-        return res.status(401).json({
-            mensaje: 'Token inválido o vencido'
-        });
-    }
+// Endpoint protegido para comprobar sesiones autenticadas.
+app.get('/api/protegida', autenticar, (req, res) => {
+    res.status(200).json({
+        mensaje: 'Acceso autorizado',
+        usuario: req.usuario
+    });
 });
 
 // Iniciar el servidor

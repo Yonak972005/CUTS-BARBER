@@ -1,6 +1,9 @@
 const express = require('express');
 const router = express.Router();
 const db = require('../config/db');
+const { autenticar, autorizarRoles } = require('../middleware/autenticacion');
+
+router.use(autenticar, autorizarRoles('SUPERADMIN', 'ADMIN'));
 
 // Obtener todos los usuarios
 router.get('/', async (req, res) => {
