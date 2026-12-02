@@ -11,6 +11,30 @@ const autenticacionRoutes = require('./rutas/autenticacion');
 // Inicializar Express
 const app = express();
 
+const allowedFrontendOrigins = new Set(
+    (process.env.FRONTEND_ORIGINS || 'http://127.0.0.1:5500,http://localhost:5500')
+        .split(',')
+        .map((origin) => origin.trim())
+        .filter(Boolean)
+);
+
+app.use((req, res, next) => {
+    const origin = req.get('Origin');
+
+    if (origin && allowedFrontendOrigins.has(origin)) {
+        res.setHeader('Access-Control-Allow-Origin', origin);
+        res.setHeader('Vary', 'Origin');
+        res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+        res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+    }
+
+    if (req.method === 'OPTIONS') {
+        return res.sendStatus(!origin || allowedFrontendOrigins.has(origin) ? 204 : 403);
+    }
+
+    next();
+});
+
 // Middleware para recibir datos JSON
 app.use(express.json());
 

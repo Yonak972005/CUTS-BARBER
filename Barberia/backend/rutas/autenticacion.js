@@ -5,6 +5,68 @@ const router = express.Router();
 const db = require('../config/db');
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
+const crypto = require('crypto');
+const nodemailer = require('nodemailer');
+const { rateLimit } = require('express-rate-limit');
+
+const passwordRecoveryLimiter = rateLimit({
+    windowMs: 15 * 60 * 1000,
+    limit: 5,
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: {
+        mensaje: 'Demasiadas solicitudes. Intenta de nuevo en unos minutos.'
+    }
+});
+
+const passwordResetLimiter = rateLimit({
+    windowMs: 15 * 60 * 1000,
+    limit: 10,
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: {
+        mensaje: 'Demasiados intentos. Intenta de nuevo en unos minutos.'
+    }
+});
+
+const passwordRecoveryMessage =
+    'Si el correo está registrado, recibirás instrucciones para recuperar tu contraseña.';
+
+function createMailConfiguration() {
+    const host = process.env.SMTP_HOST;
+    const port = Number(process.env.SMTP_PORT);
+    const user = process.env.SMTP_USER;
+    const password = process.env.SMTP_PASSWORD;
+    const from = process.env.SMTP_FROM;
+    const frontendUrl = new URL(
+        process.env.FRONTEND_URL ||
+        'http://127.0.0.1:5500/Barberia/Fronted/index.html'
+    );
+
+    if (
+        !host ||
+        !Number.isInteger(port) ||
+        port < 1 ||
+        port > 65535 ||
+        !user ||
+        !password ||
+        !from ||
+        !['http:', 'https:'].includes(frontendUrl.protocol)
+    ) {
+        throw new Error('La configuración de SMTP o FRONTEND_URL está incompleta.');
+    }
+
+    return {
+        from,
+        frontendUrl,
+        transporter: nodemailer.createTransport({
+            host,
+            port,
+            secure: process.env.SMTP_SECURE === 'true',
+            auth: { user, pass: password }
+        })
+    };
+}
 
 // ==========================================
 // REGISTRO DE USUARIOS
@@ -13,7 +75,9 @@ const jwt = require('jsonwebtoken');
 router.post('/registro', async (req, res) => {
     try {
         // 1. Recibir los datos
-        const { nombre, telefono, email, password } = req.body;
+        const { nombre, password } = req.body;
+        const email = typeof req.body.email === 'string' ? req.body.email.trim() : '';
+        const telefono = typeof req.body.telefono === 'string' ? req.body.telefono.trim() : '';
 
         // 2. Validar datos obligatorios
         if (!nombre || !password) {
@@ -22,10 +86,10 @@ router.post('/registro', async (req, res) => {
             });
         }
 
-        // 3. Comprobar que exista un medio de contacto
-        if (!telefono && !email) {
+        // 3. Comprobar que estén ambos datos de contacto
+        if (!email || !telefono) {
             return res.status(400).json({
-                mensaje: 'Debes proporcionar un teléfono o un correo'
+                mensaje: 'El correo y el teléfono son obligatorios'
             });
         }
 
@@ -208,6 +272,186 @@ router.post('/login', async (req, res) => {
         res.status(500).json({
             mensaje: 'Error interno al iniciar sesión'
         });
+    }
+});
+
+// ==========================================
+// RECUPERAR CONTRASEÑA
+// ==========================================
+
+router.post('/recuperar', passwordRecoveryLimiter, async (req, res) => {
+    const email = typeof req.body?.email === 'string'
+        ? req.body.email.trim().toLowerCase()
+        : '';
+
+    if (
+        !email ||
+        email.length > 254 ||
+        !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)
+    ) {
+        return res.status(400).json({
+            mensaje: 'Ingresa un correo electrónico válido.'
+        });
+    }
+
+    let mailConfiguration;
+    try {
+        mailConfiguration = createMailConfiguration();
+    } catch (error) {
+        console.error('Configuración SMTP incompleta:', error);
+        return res.status(503).json({
+            mensaje: 'La recuperación por correo no está configurada en el servidor.'
+        });
+    }
+
+    try {
+        const [usuarios] = await db.execute(
+            `SELECT id_usuario, email
+            FROM usuarios
+            WHERE email = ? AND estado = 1
+            LIMIT 1`,
+            [email]
+        );
+
+        if (usuarios.length === 0) {
+            return res.status(200).json({ mensaje: passwordRecoveryMessage });
+        }
+
+        const usuario = usuarios[0];
+        const token = crypto.randomBytes(32).toString('hex');
+        const tokenHash = crypto.createHash('sha256').update(token).digest('hex');
+        const resetUrl = new URL(mailConfiguration.frontendUrl);
+        resetUrl.searchParams.set('restablecer', token);
+
+        await db.execute(
+            `INSERT INTO password_reset_tokens
+                (id_usuario, token_hash, expires_at)
+            VALUES (?, ?, DATE_ADD(UTC_TIMESTAMP(), INTERVAL 15 MINUTE))
+            ON DUPLICATE KEY UPDATE
+                token_hash = VALUES(token_hash),
+                expires_at = VALUES(expires_at),
+                created_at = CURRENT_TIMESTAMP`,
+            [usuario.id_usuario, tokenHash]
+        );
+
+        try {
+            await mailConfiguration.transporter.sendMail({
+                from: mailConfiguration.from,
+                to: usuario.email,
+                subject: 'Recupera tu contraseña | Cuts Barber',
+                text: [
+                    'Recibimos una solicitud para restablecer la contraseña de tu cuenta de Cuts Barber.',
+                    '',
+                    `Abre este enlace antes de 15 minutos: ${resetUrl.toString()}`,
+                    '',
+                    'Si no solicitaste este cambio, puedes ignorar este mensaje.'
+                ].join('\n')
+            });
+        } catch (error) {
+            console.error('Error al enviar el correo de recuperación:', error);
+
+            try {
+                await db.execute(
+                    `DELETE FROM password_reset_tokens
+                    WHERE id_usuario = ? AND token_hash = ?`,
+                    [usuario.id_usuario, tokenHash]
+                );
+            } catch (cleanupError) {
+                console.error('No se pudo limpiar el token de recuperación:', cleanupError);
+            }
+
+            return res.status(502).json({
+                mensaje: 'No se pudo enviar el correo de recuperación. Intenta de nuevo más tarde.'
+            });
+        }
+
+        return res.status(200).json({ mensaje: passwordRecoveryMessage });
+    } catch (error) {
+        console.error('Error al solicitar recuperación de contraseña:', error);
+        return res.status(500).json({
+            mensaje: 'No se pudo procesar la solicitud de recuperación.'
+        });
+    }
+});
+
+// ==========================================
+// RESTABLECER CONTRASEÑA
+// ==========================================
+
+router.post('/restablecer', passwordResetLimiter, async (req, res) => {
+    const body = req.body || {};
+    const token = typeof body.token === 'string' ? body.token.trim() : '';
+    const password = typeof body.password === 'string' ? body.password : '';
+
+    if (!/^[a-f0-9]{64}$/i.test(token) || !password) {
+        return res.status(400).json({
+            mensaje: 'El enlace de recuperación no es válido o expiró.'
+        });
+    }
+
+    const tokenHash = crypto.createHash('sha256').update(token).digest('hex');
+    let connection;
+    let transactionStarted = false;
+
+    try {
+        connection = await db.getConnection();
+        await connection.beginTransaction();
+        transactionStarted = true;
+
+        const [tokens] = await connection.execute(
+            `SELECT id_usuario
+            FROM password_reset_tokens
+            WHERE token_hash = ? AND expires_at > UTC_TIMESTAMP()
+            FOR UPDATE`,
+            [tokenHash]
+        );
+
+        if (tokens.length === 0) {
+            await connection.rollback();
+            transactionStarted = false;
+            return res.status(400).json({
+                mensaje: 'El enlace de recuperación no es válido o expiró.'
+            });
+        }
+
+        const passwordHash = await bcrypt.hash(password, 10);
+        const [resultado] = await connection.execute(
+            `UPDATE usuarios
+            SET password_hash = ?
+            WHERE id_usuario = ? AND estado = 1`,
+            [passwordHash, tokens[0].id_usuario]
+        );
+
+        if (resultado.affectedRows !== 1) {
+            await connection.rollback();
+            transactionStarted = false;
+            return res.status(400).json({
+                mensaje: 'El enlace de recuperación no es válido o expiró.'
+            });
+        }
+
+        await connection.execute(
+            'DELETE FROM password_reset_tokens WHERE id_usuario = ?',
+            [tokens[0].id_usuario]
+        );
+        await connection.commit();
+        transactionStarted = false;
+
+        return res.status(200).json({
+            mensaje: 'Contraseña actualizada. Ya puedes iniciar sesión.'
+        });
+    } catch (error) {
+        if (connection && transactionStarted) {
+            await connection.rollback();
+        }
+        console.error('Error al restablecer la contraseña:', error);
+        return res.status(500).json({
+            mensaje: 'No se pudo restablecer la contraseña.'
+        });
+    } finally {
+        if (connection) {
+            connection.release();
+        }
     }
 });
 

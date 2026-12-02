@@ -1,0 +1,434 @@
+*,
+*::before,
+*::after {
+    box-sizing: border-box;
+}
+
+:root {
+    --color-ink: #171615;
+    --color-dark: #211f1b;
+    --color-paper: #f6f1e6;
+    --color-white: #ffffff;
+    --color-gold: #c29a53;
+    --color-gold-dark: #72501a;
+    --color-gold-light: #e3c47b;
+    --color-muted: #6d665d;
+    --color-muted-light: #d3cec4;
+    --color-line: #e7dfd0;
+}
+
+.top-bar {
+    width: 100%;
+    position: relative;
+    z-index: 1000;
+    background: var(--color-paper);
+    box-shadow: 0 2px 14px rgba(0, 0, 0, 0.12);
+}
+
+.top-message {
+    min-height: 38px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 6px 16px;
+    background: var(--color-ink);
+}
+
+.top-message p {
+    margin-left: auto;
+    color: var(--color-gold-light);
+    font-family: "Signika", sans-serif;
+    font-size: 12px;
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+.top-message #barber-icon {
+    width: 21px;
+    height: 21px;
+    margin-left: 10px;
+    filter: brightness(0) saturate(100%) invert(80%) sepia(25%) saturate(684%) hue-rotate(2deg) brightness(91%) contrast(87%);
+}
+
+.left_logo {
+    min-height: 72px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 14px;
+    background: var(--color-paper);
+}
+
+#logo {
+    width: 54px;
+    height: 54px;
+    flex: 0 0 54px;
+    border-radius: 50%;
+    object-fit: cover;
+}
+
+.logo_text {
+    min-width: 0;
+}
+
+.logo_name {
+    color: var(--color-ink);
+    font-family: "Oswald", sans-serif;
+    font-size: 25px;
+    font-weight: 700;
+    line-height: 1;
+}
+
+#brand-accent {
+    color: var(--color-gold-dark);
+}
+
+.logo_slogan {
+    margin-top: 4px;
+    color: var(--color-muted);
+    font-family: "Signika", sans-serif;
+    font-size: 11px;
+    white-space: nowrap;
+}
+
+.auth-button {
+    margin-left: auto;
+    padding: 10px 12px;
+    border: 0;
+    border-radius: 8px;
+    background: var(--color-gold);
+    color: var(--color-ink);
+    font-family: "Signika", sans-serif;
+    font-size: 13px;
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+.auth-button:hover {
+    background: var(--color-gold-light);
+}
+
+.auth-label-desktop {
+    display: none;
+}
+
+.auth-dialog {
+    width: min(440px, calc(100vw - 32px));
+    max-height: min(90vh, 760px);
+    margin: auto;
+    padding: 24px;
+    border: 1px solid var(--color-gold);
+    border-radius: 14px;
+    color: var(--color-ink);
+    background: var(--color-paper);
+    box-shadow: 0 24px 80px rgba(0, 0, 0, 0.4);
+}
+
+.auth-dialog::backdrop {
+    background: rgba(15, 14, 12, 0.78);
+    backdrop-filter: blur(3px);
+}
+
+.auth-dialog-header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 16px;
+    margin-bottom: 20px;
+}
+
+.auth-dialog-header h2 {
+    margin-top: 4px;
+    font-family: "Oswald", sans-serif;
+    font-size: 30px;
+}
+
+.auth-close {
+    width: 36px;
+    height: 36px;
+    flex: 0 0 36px;
+    border: 0;
+    border-radius: 50%;
+    color: var(--color-ink);
+    background: var(--color-line);
+    font-size: 24px;
+    line-height: 1;
+    cursor: pointer;
+}
+
+.auth-message {
+    margin-bottom: 16px;
+    padding: 10px 12px;
+    border-radius: 6px;
+    background: var(--color-line);
+    color: var(--color-ink);
+}
+
+.auth-message[data-state="error"] {
+    color: #7a1c24;
+    background: #f5dedc;
+}
+
+.auth-message[data-state="success"] {
+    color: #285536;
+    background: #e1eee2;
+}
+
+.auth-form,
+.auth-account {
+    display: grid;
+    gap: 8px;
+}
+
+.auth-form[hidden],
+.auth-account[hidden] {
+    display: none;
+}
+
+.auth-form label {
+    margin-top: 8px;
+    font-weight: 600;
+}
+
+.auth-form label span {
+    color: var(--color-muted);
+    font-size: 13px;
+    font-weight: 400;
+}
+
+.auth-form input {
+    width: 100%;
+    min-height: 44px;
+    padding: 10px 12px;
+    border: 1px solid var(--color-line);
+    border-radius: 6px;
+    color: var(--color-ink);
+    background: var(--color-white);
+    font: inherit;
+}
+
+.auth-form input:focus {
+    border-color: var(--color-gold-dark);
+    outline: 2px solid rgba(194, 154, 83, 0.25);
+}
+
+.auth-hint {
+    color: var(--color-muted);
+    font-size: 13px;
+}
+
+.auth-submit {
+    min-height: 44px;
+    margin-top: 10px;
+    padding: 10px 14px;
+    border: 0;
+    border-radius: 6px;
+    color: var(--color-ink);
+    background: var(--color-gold);
+    font: inherit;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+.auth-submit:hover:not(:disabled) {
+    background: var(--color-gold-light);
+}
+
+.auth-submit:disabled {
+    cursor: wait;
+    opacity: 0.65;
+}
+
+.auth-switch {
+    margin-top: 10px;
+    color: var(--color-muted);
+    text-align: center;
+}
+
+.auth-switch button {
+    padding: 0;
+    border: 0;
+    color: var(--color-gold-dark);
+    background: transparent;
+    font: inherit;
+    font-weight: 700;
+    text-decoration: underline;
+    cursor: pointer;
+}
+
+.auth-account h3 {
+    font-family: "Oswald", sans-serif;
+    font-size: 24px;
+}
+
+.auth-profile-label {
+    color: var(--color-muted);
+}
+
+.auth-profile-details {
+    display: grid;
+    gap: 8px;
+    margin: 8px 0;
+}
+
+.auth-profile-details div {
+    display: grid;
+    grid-template-columns: 90px minmax(0, 1fr);
+    gap: 8px;
+    padding-bottom: 8px;
+    border-bottom: 1px solid var(--color-line);
+}
+
+.auth-profile-details dt {
+    font-weight: 600;
+}
+
+.auth-profile-details dd {
+    margin: 0;
+    color: var(--color-muted);
+    overflow-wrap: anywhere;
+}
+
+html {
+    scroll-behavior: smooth;
+    scroll-padding-top: 120px;
+}
+
+body {
+    color: var(--color-ink);
+    font-family: "Signika", sans-serif;
+    line-height: 1.5;
+    background: var(--color-paper);
+}
+
+.hero {
+    min-height: 390px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 24px;
+    padding: 48px 7%;
+    overflow: hidden;
+    color: var(--color-white);
+    background:
+        radial-gradient(circle at 82% 50%, rgba(194, 154, 83, 0.22), transparent 28%),
+        linear-gradient(120deg, var(--color-ink) 0%, var(--color-dark) 100%);
+}
+
+.hero-content {
+    max-width: 620px;
+}
+
+.eyebrow {
+    color: var(--color-gold-dark);
+    font-family: "Signika", sans-serif;
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.16em;
+}
+
+.hero h2,
+.barberia-content h2 {
+    margin-top: 10px;
+    font-family: "Oswald", sans-serif;
+    font-size: clamp(42px, 12vw, 64px);
+    font-weight: 700;
+    line-height: 1.05;
+    text-transform: uppercase;
+}
+
+.hero h2 span {
+    color: var(--color-gold-light);
+}
+
+.hero .eyebrow,
+.barberia-section .eyebrow {
+    color: var(--color-gold-light);
+}
+
+.hero-description {
+    max-width: 460px;
+    margin-top: 16px;
+    color: var(--color-muted-light);
+    font-size: 16px;
+}
+
+.hero-mark {
+    display: none;
+}
+
+.section-wrap {
+    width: min(1120px, 100%);
+    margin: 0 auto;
+    padding: 64px 7%;
+}
+
+.services h2 {
+    margin-top: 8px;
+    color: var(--color-ink);
+    font-family: "Oswald", sans-serif;
+    font-size: 34px;
+    text-transform: uppercase;
+}
+
+.section-intro {
+    margin-top: 8px;
+    color: var(--color-muted);
+}
+
+.services .eyebrow {
+    color: var(--color-gold-dark);
+}
+
+.service-grid {
+    display: grid;
+    gap: 14px;
+    margin-top: 26px;
+}
+
+.service-card {
+    min-height: 170px;
+    padding: 22px;
+    border: 1px solid var(--color-line);
+    border-top: 3px solid var(--color-gold);
+    border-radius: 8px;
+    background: var(--color-white);
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.05);
+}
+
+.service-number {
+    color: var(--color-gold-dark);
+    font-family: "Oswald", sans-serif;
+    font-size: 14px;
+    font-weight: 700;
+}
+
+.service-card h3 {
+    margin-top: 8px;
+    color: var(--color-ink);
+    font-family: "Oswald", sans-serif;
+    font-size: 22px;
+}
+
+.service-card p {
+    margin-top: 6px;
+    color: var(--color-muted);
+}
+
+.barberia-section {
+    color: var(--color-white);
+    background: var(--color-dark);
+}
+
+.barberia-content h2 {
+    max-width: 620px;
+    font-size: 38px;
+}
+
+.barberia-content > p:last-child {
+    max-width: 650px;
+    margin-top: 14px;
+    color: var(--color-muted-light);
+    font-size: 16px;
+}
