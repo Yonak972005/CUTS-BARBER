@@ -4,11 +4,14 @@ const router = express.Router();
 // Importar el pool de conexiones
 const pool = require('../config/db');
 
-// Consultar todos los servicios
+// Consultar los servicios disponibles para la página pública.
 router.get('/', async (req, res) => {
     try {
         const [rows] = await pool.query(
-            'SELECT * FROM servicios'
+            `SELECT id_servicio, nombre, precio, descripcion, duracion_minutos
+            FROM servicios
+            WHERE activo = 1
+            ORDER BY id_servicio`
         );
 
         res.json(rows);

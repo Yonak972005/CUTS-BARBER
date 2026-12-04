@@ -8,6 +8,7 @@ const jwt = require('jsonwebtoken');
 const crypto = require('crypto');
 const nodemailer = require('nodemailer');
 const { rateLimit } = require('express-rate-limit');
+const { autenticar } = require('../middleware/autenticacion');
 
 const passwordRecoveryLimiter = rateLimit({
     windowMs: 15 * 60 * 1000,
@@ -26,6 +27,16 @@ const passwordResetLimiter = rateLimit({
     legacyHeaders: false,
     message: {
         mensaje: 'Demasiados intentos. Intenta de nuevo en unos minutos.'
+    }
+});
+
+const accountReactivationLimiter = rateLimit({
+    windowMs: 15 * 60 * 1000,
+    limit: 5,
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: {
+        mensaje: 'Demasiadas solicitudes de reactivación. Intenta de nuevo en unos minutos.'
     }
 });
 
@@ -370,6 +381,260 @@ router.post('/recuperar', passwordRecoveryLimiter, async (req, res) => {
         console.error('Error al solicitar recuperación de contraseña:', error);
         return res.status(500).json({
             mensaje: 'No se pudo procesar la solicitud de recuperación.'
+        });
+    }
+});
+
+// ==========================================
+// REACTIVAR CUENTA
+// ==========================================
+
+router.post('/reactivacion/solicitar', accountReactivationLimiter, async (req, res) => {
+    const identificador = typeof req.body?.identificador === 'string'
+        ? req.body.identificador.trim()
+        : '';
+    const password = typeof req.body?.password === 'string'
+        ? req.body.password
+        : '';
+
+    if (!identificador || !password) {
+        return res.status(400).json({
+            mensaje: 'Ingresa tu correo o teléfono y contraseña.'
+        });
+    }
+
+    try {
+        const [usuarios] = await db.execute(
+            `SELECT id_usuario, email, password_hash, estado, suspendido_por_admin
+            FROM usuarios
+            WHERE email = ? OR telefono = ?
+            LIMIT 1`,
+            [identificador, identificador]
+        );
+
+        if (
+            usuarios.length === 0 ||
+            !(await bcrypt.compare(password, usuarios[0].password_hash))
+        ) {
+            return res.status(401).json({
+                mensaje: 'El correo, teléfono o contraseña no son correctos.'
+            });
+        }
+
+        const usuario = usuarios[0];
+        if (Number(usuario.estado) === 1) {
+            return res.status(409).json({
+                mensaje: 'La cuenta ya está activa. Puedes iniciar sesión.'
+            });
+        }
+
+        if (Number(usuario.suspendido_por_admin) === 1) {
+            return res.status(403).json({
+                mensaje: 'El administrador suspendió esta cuenta. Debes contactarlo para solicitar la reactivación.'
+            });
+        }
+
+        if (!usuario.email) {
+            return res.status(400).json({
+                mensaje: 'La cuenta no tiene un correo registrado para verificar la reactivación.'
+            });
+        }
+
+        let mailConfiguration;
+        try {
+            mailConfiguration = createMailConfiguration();
+        } catch (error) {
+            console.error('Configuración SMTP incompleta:', error);
+            return res.status(503).json({
+                mensaje: 'La reactivación por correo no está configurada en el servidor.'
+            });
+        }
+        const token = crypto.randomBytes(32).toString('hex');
+        const tokenHash = crypto.createHash('sha256').update(token).digest('hex');
+        const reactivationUrl = new URL(mailConfiguration.frontendUrl);
+        reactivationUrl.searchParams.set('reactivar', token);
+
+        await db.execute(
+            `INSERT INTO account_reactivation_tokens
+                (id_usuario, token_hash, expires_at)
+            VALUES (?, ?, DATE_ADD(UTC_TIMESTAMP(), INTERVAL 15 MINUTE))
+            ON DUPLICATE KEY UPDATE
+                token_hash = VALUES(token_hash),
+                expires_at = VALUES(expires_at),
+                created_at = CURRENT_TIMESTAMP`,
+            [usuario.id_usuario, tokenHash]
+        );
+
+        try {
+            await mailConfiguration.transporter.sendMail({
+                from: mailConfiguration.from,
+                to: usuario.email,
+                subject: 'Reactiva tu cuenta | Cuts Barber',
+                text: [
+                    'Recibimos una solicitud para reactivar tu cuenta de Cuts Barber.',
+                    '',
+                    `Confirma la reactivación en los próximos 15 minutos: ${reactivationUrl.toString()}`,
+                    '',
+                    'Si no solicitaste esta acción, ignora este mensaje.'
+                ].join('\n')
+            });
+        } catch (error) {
+            console.error('Error al enviar el correo de reactivación:', error);
+
+            try {
+                await db.execute(
+                    `DELETE FROM account_reactivation_tokens
+                    WHERE id_usuario = ? AND token_hash = ?`,
+                    [usuario.id_usuario, tokenHash]
+                );
+            } catch (cleanupError) {
+                console.error('No se pudo limpiar el token de reactivación:', cleanupError);
+            }
+
+            return res.status(502).json({
+                mensaje: 'No se pudo enviar el correo de reactivación. Intenta de nuevo más tarde.'
+            });
+        }
+
+        return res.status(200).json({
+            mensaje: 'Te enviamos un enlace de reactivación al correo registrado. El enlace vence en 15 minutos.'
+        });
+    } catch (error) {
+        console.error('Error al solicitar la reactivación de la cuenta:', error);
+        return res.status(500).json({
+            mensaje: 'No se pudo procesar la solicitud de reactivación.'
+        });
+    }
+});
+
+router.post('/reactivacion/confirmar', accountReactivationLimiter, async (req, res) => {
+    const token = typeof req.body?.token === 'string' ? req.body.token.trim() : '';
+
+    if (!/^[a-f0-9]{64}$/i.test(token)) {
+        return res.status(400).json({
+            mensaje: 'El enlace de reactivación no es válido o expiró.'
+        });
+    }
+
+    const tokenHash = crypto.createHash('sha256').update(token).digest('hex');
+    let connection;
+    let transactionStarted = false;
+
+    try {
+        connection = await db.getConnection();
+        await connection.beginTransaction();
+        transactionStarted = true;
+
+        const [tokens] = await connection.execute(
+            `SELECT id_usuario
+            FROM account_reactivation_tokens
+            WHERE token_hash = ? AND expires_at > UTC_TIMESTAMP()
+            FOR UPDATE`,
+            [tokenHash]
+        );
+
+        if (tokens.length === 0) {
+            await connection.rollback();
+            transactionStarted = false;
+            return res.status(400).json({
+                mensaje: 'El enlace de reactivación no es válido o expiró.'
+            });
+        }
+
+        const [result] = await connection.execute(
+            `UPDATE usuarios SET estado = 1
+            WHERE id_usuario = ? AND estado = 0 AND suspendido_por_admin = 0`,
+            [tokens[0].id_usuario]
+        );
+
+        await connection.execute(
+            'DELETE FROM account_reactivation_tokens WHERE id_usuario = ?',
+            [tokens[0].id_usuario]
+        );
+        await connection.commit();
+        transactionStarted = false;
+
+        if (result.affectedRows === 0) {
+            return res.status(409).json({
+                mensaje: 'La cuenta ya estaba activa o no se pudo reactivar.'
+            });
+        }
+
+        return res.status(200).json({
+            mensaje: 'Tu cuenta fue reactivada. Ya puedes iniciar sesión.'
+        });
+    } catch (error) {
+        if (connection && transactionStarted) {
+            await connection.rollback();
+        }
+        console.error('Error al confirmar la reactivación de la cuenta:', error);
+        return res.status(500).json({
+            mensaje: 'No se pudo reactivar la cuenta.'
+        });
+    } finally {
+        if (connection) {
+            connection.release();
+        }
+    }
+});
+
+// ==========================================
+// ELIMINAR CUENTA
+// ==========================================
+
+router.delete('/cuenta', autenticar, async (req, res) => {
+    const password = typeof req.body?.password === 'string'
+        ? req.body.password
+        : '';
+
+    if (!password) {
+        return res.status(400).json({
+            mensaje: 'Debes ingresar tu contraseña para eliminar la cuenta.'
+        });
+    }
+
+    try {
+        const [usuarios] = await db.execute(
+            `SELECT id_usuario, password_hash
+            FROM usuarios
+            WHERE id_usuario = ? AND estado = 1
+            LIMIT 1`,
+            [req.usuario.id_usuario]
+        );
+
+        if (usuarios.length === 0) {
+            return res.status(404).json({
+                mensaje: 'La cuenta no existe o ya fue eliminada.'
+            });
+        }
+
+        const passwordCorrecta = await bcrypt.compare(password, usuarios[0].password_hash);
+        if (!passwordCorrecta) {
+            return res.status(401).json({
+                mensaje: 'La contraseña no es correcta.'
+            });
+        }
+
+        await db.execute(
+            'UPDATE usuarios SET estado = 0, suspendido_por_admin = 0 WHERE id_usuario = ?',
+            [req.usuario.id_usuario]
+        );
+        await db.execute(
+            'DELETE FROM password_reset_tokens WHERE id_usuario = ?',
+            [req.usuario.id_usuario]
+        );
+        await db.execute(
+            'DELETE FROM account_reactivation_tokens WHERE id_usuario = ?',
+            [req.usuario.id_usuario]
+        );
+
+        return res.status(200).json({
+            mensaje: 'Tu cuenta fue eliminada correctamente.'
+        });
+    } catch (error) {
+        console.error('Error al eliminar la cuenta:', error);
+        return res.status(500).json({
+            mensaje: 'No se pudo eliminar la cuenta.'
         });
     }
 });

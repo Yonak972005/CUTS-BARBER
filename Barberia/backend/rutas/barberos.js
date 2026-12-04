@@ -1,0 +1,194 @@
+const express = require('express');
+const router = express.Router();
+const db = require('../config/db');
+const { autenticar, autorizarRoles } = require('../middleware/autenticacion');
+
+router.use(autenticar, autorizarRoles('BARBERO'));
+
+async function findActiveEmployee(userId, connection) {
+    const [employees] = await connection.execute(
+        `SELECT id_empleado, nombre, foto_url
+        FROM empleados
+        WHERE id_usuario = ? AND activo = 1
+        LIMIT 1`,
+        [userId]
+    );
+    return employees[0] || null;
+}
+
+function validSchedule(values) {
+    if (!Array.isArray(values) || values.length > 7) {
+        return null;
+    }
+
+    const days = new Set();
+    const schedules = [];
+    for (const item of values) {
+        const day = Number(item?.dia_semana);
+        const start = typeof item?.hora_inicio === 'string' ? item.hora_inicio : '';
+        const end = typeof item?.hora_fin === 'string' ? item.hora_fin : '';
+        if (
+            !Number.isInteger(day) ||
+            day < 0 ||
+            day > 6 ||
+            days.has(day) ||
+            !/^([01]\d|2[0-3]):[0-5]\d$/.test(start) ||
+            !/^([01]\d|2[0-3]):[0-5]\d$/.test(end) ||
+            start >= end
+        ) {
+            return null;
+        }
+        days.add(day);
+        schedules.push({ dia_semana: day, hora_inicio: start, hora_fin: end });
+    }
+    return schedules;
+}
+
+router.get('/me', async (req, res) => {
+    try {
+        const employee = await findActiveEmployee(req.usuario.id_usuario, db);
+        if (!employee) {
+            return res.status(404).json({ mensaje: 'No hay un perfil activo asociado a esta cuenta.' });
+        }
+        const [schedules] = await db.execute(
+            `SELECT dia_semana, TIME_FORMAT(hora_inicio, '%H:%i') AS hora_inicio,
+                TIME_FORMAT(hora_fin, '%H:%i') AS hora_fin
+            FROM horarios_empleados
+            WHERE id_empleado = ?
+            ORDER BY dia_semana`,
+            [employee.id_empleado]
+        );
+        res.json({ ...employee, horarios: schedules });
+    } catch (error) {
+        console.error('Error al consultar el perfil del barbero:', error);
+        res.status(500).json({ mensaje: 'No se pudo consultar el perfil del barbero.' });
+    }
+});
+
+router.get('/citas', async (req, res) => {
+    try {
+        const employee = await findActiveEmployee(req.usuario.id_usuario, db);
+        if (!employee) {
+            return res.status(404).json({ mensaje: 'No hay un perfil activo asociado a esta cuenta.' });
+        }
+        const [appointments] = await db.execute(
+            `SELECT c.id_cita, c.fecha_hora, c.duracion_minutos, c.estado,
+                u.nombre AS cliente, u.telefono AS telefono_cliente,
+                s.nombre AS servicio
+            FROM citas c
+            INNER JOIN usuarios u ON u.id_usuario = c.id_usuario
+            INNER JOIN servicios s ON s.id_servicio = c.id_servicio
+            WHERE c.id_empleado = ?
+            ORDER BY c.fecha_hora`,
+            [employee.id_empleado]
+        );
+        res.json(appointments);
+    } catch (error) {
+        console.error('Error al consultar las citas del barbero:', error);
+        res.status(500).json({ mensaje: 'No se pudieron consultar las citas del barbero.' });
+    }
+});
+
+router.put('/horario', async (req, res) => {
+    const schedules = validSchedule(req.body?.horarios);
+    if (!schedules) {
+        return res.status(400).json({
+            mensaje: 'Revisa los días y horas. Cada día puede tener un único bloque entre 00:00 y 23:59.'
+        });
+    }
+
+    let connection;
+    try {
+        connection = await db.getConnection();
+        await connection.beginTransaction();
+        const [employees] = await connection.execute(
+            `SELECT id_empleado FROM empleados
+            WHERE id_usuario = ? AND activo = 1
+            LIMIT 1 FOR UPDATE`,
+            [req.usuario.id_usuario]
+        );
+        if (!employees.length) {
+            await connection.rollback();
+            return res.status(404).json({ mensaje: 'No hay un perfil activo asociado a esta cuenta.' });
+        }
+
+        const employeeId = employees[0].id_empleado;
+        await connection.execute(
+            'DELETE FROM horarios_empleados WHERE id_empleado = ?',
+            [employeeId]
+        );
+        for (const schedule of schedules) {
+            await connection.execute(
+                `INSERT INTO horarios_empleados
+                    (id_empleado, dia_semana, hora_inicio, hora_fin)
+                VALUES (?, ?, ?, ?)`,
+                [
+                    employeeId,
+                    schedule.dia_semana,
+                    `${schedule.hora_inicio}:00`,
+                    `${schedule.hora_fin}:00`
+                ]
+            );
+        }
+        await connection.commit();
+        res.json({ mensaje: 'Horario semanal guardado.' });
+    } catch (error) {
+        if (connection) {
+            await connection.rollback();
+        }
+        console.error('Error al guardar el horario del barbero:', error);
+        res.status(500).json({ mensaje: 'No se pudo guardar el horario.' });
+    } finally {
+        if (connection) {
+            connection.release();
+        }
+    }
+});
+
+router.patch('/citas/:id/estado', async (req, res) => {
+    const appointmentId = Number(req.params.id);
+    const state = typeof req.body?.estado === 'string' ? req.body.estado.toUpperCase() : '';
+    if (!Number.isInteger(appointmentId) || appointmentId <= 0 ||
+        !['CONFIRMADA', 'COMPLETADA', 'CANCELADA'].includes(state)) {
+        return res.status(400).json({ mensaje: 'La cita o el estado no son válidos.' });
+    }
+
+    try {
+        const employee = await findActiveEmployee(req.usuario.id_usuario, db);
+        if (!employee) {
+            return res.status(404).json({ mensaje: 'No hay un perfil activo asociado a esta cuenta.' });
+        }
+        const [existing] = await db.execute(
+            'SELECT estado FROM citas WHERE id_cita = ? AND id_empleado = ?',
+            [appointmentId, employee.id_empleado]
+        );
+        if (!existing.length) {
+            return res.status(404).json({ mensaje: 'La cita no existe en tu agenda.' });
+        }
+        const allowedTransitions = {
+            PENDIENTE: ['CONFIRMADA', 'CANCELADA'],
+            CONFIRMADA: ['COMPLETADA', 'CANCELADA']
+        };
+        if (!allowedTransitions[existing[0].estado]?.includes(state)) {
+            return res.status(409).json({
+                mensaje: 'No se puede cambiar la cita desde su estado actual.'
+            });
+        }
+        const [result] = await db.execute(
+            `UPDATE citas SET estado = ?
+            WHERE id_cita = ? AND id_empleado = ? AND estado = ?`,
+            [state, appointmentId, employee.id_empleado, existing[0].estado]
+        );
+        if (result.affectedRows === 0) {
+            return res.status(409).json({
+                mensaje: 'La cita cambió mientras se actualizaba. Recarga la agenda e inténtalo de nuevo.'
+            });
+        }
+        res.json({ mensaje: 'Estado de la cita actualizado.' });
+    } catch (error) {
+        console.error('Error al cambiar el estado de la cita del barbero:', error);
+        res.status(500).json({ mensaje: 'No se pudo actualizar la cita.' });
+    }
+});
+
+module.exports = router;

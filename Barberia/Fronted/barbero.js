@@ -1,0 +1,262 @@
+const BARBER_API_URL = 'http://127.0.0.1:3000/api/barberos';
+const BARBER_TOKEN_KEY = 'cutsbarber.token';
+const BARBER_USER_KEY = 'cutsbarber.user';
+const barberToken = sessionStorage.getItem(BARBER_TOKEN_KEY);
+const dayNames = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'];
+const scheduleForm = document.querySelector('#barber-schedule-form');
+const scheduleList = document.querySelector('#barber-day-list');
+const appointmentsBody = document.querySelector('#barber-appointments');
+const message = document.querySelector('#barber-message');
+const menuToggle = document.querySelector('#barber-menu-toggle');
+const sidebar = document.querySelector('.admin-sidebar');
+
+function getStoredUser() {
+    try {
+        return JSON.parse(sessionStorage.getItem(BARBER_USER_KEY) || 'null');
+    } catch {
+        return null;
+    }
+}
+
+function setMessage(text, state) {
+    message.textContent = text;
+    message.dataset.state = state || '';
+    message.hidden = !text;
+}
+
+async function barberRequest(path, options) {
+    let response;
+    try {
+        response = await fetch(`${BARBER_API_URL}${path}`, {
+            ...options,
+            headers: {
+                Authorization: `Bearer ${barberToken}`,
+                ...(options?.body ? { 'Content-Type': 'application/json' } : {}),
+                ...options?.headers
+            }
+        });
+    } catch {
+        throw new Error('No se pudo conectar con el servidor. Comprueba que el backend esté iniciado.');
+    }
+
+    let result;
+    try {
+        result = await response.json();
+    } catch {
+        throw new Error('El servidor devolvió una respuesta inválida.');
+    }
+    if (!response.ok) {
+        throw new Error(result.mensaje || 'No se pudo completar la operación.');
+    }
+    return result;
+}
+
+function buildScheduleRows(schedules) {
+    const savedByDay = new Map(
+        schedules.map((schedule) => [Number(schedule.dia_semana), schedule])
+    );
+    scheduleList.replaceChildren();
+
+    dayNames.forEach((dayName, day) => {
+        const row = document.createElement('div');
+        row.className = 'barber-day-row';
+        row.dataset.day = String(day);
+
+        const toggleLabel = document.createElement('label');
+        toggleLabel.className = 'barber-day-toggle';
+        const toggle = document.createElement('input');
+        toggle.type = 'checkbox';
+        toggle.name = `day-${day}`;
+        const dayText = document.createElement('span');
+        dayText.textContent = dayName;
+        toggleLabel.append(toggle, dayText);
+
+        const startLabel = document.createElement('label');
+        startLabel.textContent = 'Desde';
+        const start = document.createElement('input');
+        start.type = 'time';
+        start.name = `start-${day}`;
+        startLabel.append(start);
+
+        const endLabel = document.createElement('label');
+        endLabel.textContent = 'Hasta';
+        const end = document.createElement('input');
+        end.type = 'time';
+        end.name = `end-${day}`;
+        endLabel.append(end);
+
+        const saved = savedByDay.get(day);
+        toggle.checked = Boolean(saved);
+        start.value = saved?.hora_inicio || '09:00';
+        end.value = saved?.hora_fin || '18:00';
+        start.disabled = !toggle.checked;
+        end.disabled = !toggle.checked;
+        toggle.addEventListener('change', () => {
+            start.disabled = !toggle.checked;
+            end.disabled = !toggle.checked;
+        });
+
+        row.append(toggleLabel, startLabel, endLabel);
+        scheduleList.append(row);
+    });
+}
+
+function formatAppointmentDate(value) {
+    const date = new Date(value);
+    if (Number.isNaN(date.getTime())) {
+        return String(value);
+    }
+    return date.toLocaleString('es-CO', {
+        dateStyle: 'medium',
+        timeStyle: 'short'
+    });
+}
+
+function addCell(row, value) {
+    const cell = document.createElement('td');
+    cell.textContent = value === null || value === undefined ? '—' : String(value);
+    row.append(cell);
+    return cell;
+}
+
+function renderAppointments(appointments) {
+    appointmentsBody.replaceChildren();
+    if (!appointments.length) {
+        const row = document.createElement('tr');
+        const cell = document.createElement('td');
+        cell.colSpan = 7;
+        cell.textContent = 'No tienes citas registradas.';
+        row.append(cell);
+        appointmentsBody.append(row);
+        return;
+    }
+
+    const headers = Array.from(
+        appointmentsBody.closest('table').querySelectorAll('thead th')
+    );
+    appointments.forEach((appointment) => {
+        const row = document.createElement('tr');
+        addCell(row, formatAppointmentDate(appointment.fecha_hora));
+        addCell(row, appointment.cliente);
+        addCell(row, appointment.telefono_cliente || 'No registrado');
+        addCell(row, appointment.servicio);
+        addCell(row, `${appointment.duracion_minutos} min`);
+        addCell(row, appointment.estado);
+
+        const actions = document.createElement('td');
+        const actionList = document.createElement('div');
+        actionList.className = 'admin-actions';
+        const nextStates = appointment.estado === 'PENDIENTE'
+            ? [['Confirmar', 'CONFIRMADA'], ['Cancelar', 'CANCELADA']]
+            : appointment.estado === 'CONFIRMADA'
+                ? [['Completar', 'COMPLETADA'], ['Cancelar', 'CANCELADA']]
+                : [];
+        nextStates.forEach(([label, state]) => {
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.className = `admin-action-button${state === 'CANCELADA' ? ' danger' : ''}`;
+            button.textContent = label;
+            button.addEventListener('click', () => changeAppointmentState(appointment.id_cita, state));
+            actionList.append(button);
+        });
+        actions.append(actionList);
+        row.append(actions);
+
+        Array.from(row.cells).forEach((cell, index) => {
+            if (headers[index]) {
+                cell.dataset.label = headers[index].textContent.trim();
+            }
+        });
+        appointmentsBody.append(row);
+    });
+}
+
+async function changeAppointmentState(id, state) {
+    if (state === 'CANCELADA' && !window.confirm('¿Cancelar esta cita?')) {
+        return;
+    }
+    try {
+        const result = await barberRequest(`/citas/${id}/estado`, {
+            method: 'PATCH',
+            body: JSON.stringify({ estado: state })
+        });
+        await loadBarberData();
+        setMessage(result.mensaje, 'success');
+    } catch (error) {
+        setMessage(error.message, 'error');
+    }
+}
+
+async function loadBarberData() {
+    const [profile, appointments] = await Promise.all([
+        barberRequest('/me'),
+        barberRequest('/citas')
+    ]);
+    document.querySelector('#barber-name').textContent = profile.nombre;
+    document.querySelector('#barber-account-name').textContent = getStoredUser()?.nombre || '';
+    if (profile.foto_url) {
+        const photo = document.querySelector('#barber-photo');
+        photo.src = new URL(profile.foto_url, BARBER_API_URL).href;
+        photo.alt = `Foto de ${profile.nombre}`;
+        photo.hidden = false;
+    }
+    buildScheduleRows(profile.horarios || []);
+    renderAppointments(appointments);
+}
+
+scheduleForm.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const schedules = [];
+    for (const row of scheduleList.querySelectorAll('.barber-day-row')) {
+        const day = Number(row.dataset.day);
+        const toggle = row.querySelector(`[name="day-${day}"]`);
+        if (!toggle.checked) {
+            continue;
+        }
+        schedules.push({
+            dia_semana: day,
+            hora_inicio: row.querySelector(`[name="start-${day}"]`).value,
+            hora_fin: row.querySelector(`[name="end-${day}"]`).value
+        });
+    }
+
+    const submitButton = scheduleForm.querySelector('[type="submit"]');
+    submitButton.disabled = true;
+    try {
+        const result = await barberRequest('/horario', {
+            method: 'PUT',
+            body: JSON.stringify({ horarios: schedules })
+        });
+        setMessage(result.mensaje, 'success');
+        await loadBarberData();
+    } catch (error) {
+        setMessage(error.message, 'error');
+    } finally {
+        submitButton.disabled = false;
+    }
+});
+
+menuToggle.addEventListener('click', () => {
+    const isOpen = sidebar.classList.toggle('is-menu-open');
+    menuToggle.setAttribute('aria-expanded', String(isOpen));
+});
+
+document.querySelectorAll('#barber-navigation a').forEach((link) => {
+    link.addEventListener('click', () => {
+        sidebar.classList.remove('is-menu-open');
+        menuToggle.setAttribute('aria-expanded', 'false');
+    });
+});
+
+document.querySelector('#barber-logout').addEventListener('click', () => {
+    sessionStorage.removeItem(BARBER_TOKEN_KEY);
+    sessionStorage.removeItem(BARBER_USER_KEY);
+    window.location.href = 'index.html';
+});
+
+const storedUser = getStoredUser();
+if (!barberToken || Number(storedUser?.id_rol) !== 3) {
+    window.location.replace('index.html');
+} else {
+    loadBarberData().catch((error) => setMessage(error.message, 'error'));
+}

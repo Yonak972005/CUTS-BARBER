@@ -1,0 +1,82 @@
+.admin-navigation a {
+    display: block;
+    padding: 12px 14px;
+    border-radius: 7px;
+    color: #ded8cd;
+    text-decoration: none;
+}
+
+.admin-navigation a:hover {
+    color: var(--admin-ink);
+    background: var(--admin-gold);
+}
+
+.barber-heading {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+}
+
+.barber-heading img {
+    width: 58px;
+    height: 58px;
+    border-radius: 50%;
+    object-fit: cover;
+}
+
+.barber-schedule-form {
+    grid-template-columns: minmax(0, 1fr);
+}
+
+.barber-day-list {
+    display: grid;
+    gap: 10px;
+}
+
+.barber-day-row {
+    display: grid;
+    grid-template-columns: minmax(130px, 0.8fr) repeat(2, minmax(130px, 1fr));
+    align-items: center;
+    gap: 12px;
+    padding: 12px;
+    border: 1px solid var(--admin-line);
+    border-radius: 7px;
+    background: #fffefa;
+}
+
+.barber-day-row label {
+    margin: 0;
+}
+
+.barber-day-row .barber-day-toggle {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+}
+
+.barber-day-toggle input {
+    width: 18px;
+    min-height: 18px;
+    margin: 0;
+    accent-color: var(--admin-gold);
+}
+
+.barber-appointments-section {
+    margin-top: 32px;
+}
+
+@media (max-width: 620px) {
+    .barber-day-row {
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    }
+
+    .barber-day-row .barber-day-toggle {
+        grid-column: 1 / -1;
+    }
+
+    .admin-header,
+    .admin-user {
+        align-items: flex-start;
+        flex-direction: column;
+    }
+}

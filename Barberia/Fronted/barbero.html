@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="es-CO">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#171615">
+    <title>Panel de barbero | Cuts Barber</title>
+    <link rel="icon" type="image/jpeg" href="images/CUTSLOGO.jpeg">
+    <link rel="stylesheet" href="reset.css">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Oswald:wght@500;600;700&family=Signika:wght@300..700&display=swap">
+    <link rel="stylesheet" href="style_admin.css?v=barber-scheduling-1">
+    <link rel="stylesheet" href="style_barbero.css">
+</head>
+<body class="admin-body">
+    <div class="admin-layout">
+        <aside class="admin-sidebar">
+            <a class="admin-brand" href="index.html">
+                <img src="images/CUTSLOGO.jpeg" alt="">
+                <span>CUTS BARBER<small>PORTAL BARBERO</small></span>
+            </a>
+            <button
+                class="admin-menu-toggle"
+                id="barber-menu-toggle"
+                type="button"
+                aria-controls="barber-navigation"
+                aria-expanded="false"
+            >
+                <span class="admin-menu-icon" aria-hidden="true"><span></span><span></span><span></span></span>
+                <span>Menú</span>
+            </button>
+            <nav class="admin-navigation" id="barber-navigation" aria-label="Panel del barbero">
+                <a href="#horario">Mi horario</a>
+                <a href="#citas">Mis citas</a>
+            </nav>
+            <a class="admin-back-link" href="index.html">Volver a la página</a>
+        </aside>
+
+        <main class="admin-main">
+            <header class="admin-header">
+                <div class="barber-heading">
+                    <img id="barber-photo" alt="" hidden>
+                    <div>
+                        <p class="admin-eyebrow">PANEL DE BARBERO</p>
+                        <h1 id="barber-name">Mi agenda</h1>
+                    </div>
+                </div>
+                <div class="admin-user">
+                    <span id="barber-account-name"></span>
+                    <button class="admin-secondary-button" id="barber-logout" type="button">Cerrar sesión</button>
+                </div>
+            </header>
+
+            <p class="admin-message" id="barber-message" role="status" aria-live="polite" hidden></p>
+
+            <section id="horario">
+                <div class="admin-section-heading">
+                    <div>
+                        <p class="admin-eyebrow">DISPONIBILIDAD</p>
+                        <h2>Mi horario semanal</h2>
+                    </div>
+                </div>
+                <form class="admin-editor barber-schedule-form" id="barber-schedule-form">
+                    <h3>Configura un bloque por día</h3>
+                    <p class="admin-help">Los días desmarcados se consideran cerrados. Los cambios afectan las nuevas reservas; las citas ya confirmadas se conservan.</p>
+                    <div class="barber-day-list" id="barber-day-list"></div>
+                    <div class="admin-form-actions">
+                        <button class="admin-primary-button" type="submit">Guardar horario</button>
+                    </div>
+                </form>
+            </section>
+
+            <section id="citas" class="barber-appointments-section">
+                <div class="admin-section-heading">
+                    <div>
+                        <p class="admin-eyebrow">AGENDA PERSONAL</p>
+                        <h2>Mis citas</h2>
+                    </div>
+                </div>
+                <div class="admin-panel-card admin-table-wrap">
+                    <table>
+                        <thead>
+                            <tr><th>Fecha y hora</th><th>Cliente</th><th>Teléfono</th><th>Servicio</th><th>Duración</th><th>Estado</th><th>Acciones</th></tr>
+                        </thead>
+                        <tbody id="barber-appointments"></tbody>
+                    </table>
+                </div>
+            </section>
+        </main>
+    </div>
+    <script src="barbero.js?v=barber-portal-1" defer></script>
+</body>
+</html>

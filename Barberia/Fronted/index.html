@@ -45,8 +45,8 @@
 
     <!-- Estilos -->
     <link rel="stylesheet" href="reset.css">
-    <link rel="stylesheet" href="style_mobile.css">
-    <link rel="stylesheet" href="style_pc.css">
+    <link rel="stylesheet" href="style_mobile.css?v=barber-booking-1">
+    <link rel="stylesheet" href="style_pc.css?v=barber-booking-1">
     <link rel="stylesheet" href="style_footer.css">
 
     <!-- Datos estructurados -->
@@ -65,7 +65,7 @@
 <!-- Barra superior de la barbería y navegación principal. -->
 <section class="top-bar">
     <div class="top-message">
-        <p>Estar peludo está maluko</p>
+        <p data-content-key="mensaje_superior">Estar peludo está maluko</p>
         <img id="barber-icon" src="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/icons/scissors.svg" alt="Tijeras">
     </div>
 
@@ -93,12 +93,12 @@
 
     <p class="auth-message" id="auth-message" role="status" aria-live="polite" hidden></p>
 
-    <form class="auth-form" id="login-form">
+    <form class="auth-form" id="login-form" autocomplete="off">
         <label for="login-identifier">Correo o teléfono</label>
         <input id="login-identifier" name="identificador" type="text" autocomplete="username" required>
 
         <label for="login-password">Contraseña</label>
-        <input id="login-password" name="password" type="password" autocomplete="current-password" required>
+        <input id="login-password" name="password" type="password" autocomplete="off" required>
 
         <button class="auth-submit" type="submit">Iniciar sesión</button>
         <p class="auth-switch">
@@ -108,9 +108,13 @@
         <p class="auth-switch">
             <button type="button" data-auth-mode="recovery">¿Olvidaste tu contraseña?</button>
         </p>
+        <p class="auth-switch">
+            ¿Tu cuenta está desactivada?
+            <button type="button" id="reactivate-account-button">Solicitar reactivación</button>
+        </p>
     </form>
 
-    <form class="auth-form" id="register-form" hidden>
+    <form class="auth-form" id="register-form" autocomplete="off" hidden>
         <label for="register-name">Nombre</label>
         <input id="register-name" name="nombre" type="text" autocomplete="name" required>
 
@@ -122,7 +126,7 @@
         <p class="auth-hint">El correo y el teléfono son necesarios para crear tu cuenta.</p>
 
         <label for="register-password">Contraseña</label>
-        <input id="register-password" name="password" type="password" autocomplete="new-password" required>
+        <input id="register-password" name="password" type="password" autocomplete="off" required>
 
         <button class="auth-submit" type="submit">Crear cuenta</button>
         <p class="auth-switch">
@@ -141,12 +145,17 @@
         </p>
     </form>
 
-    <form class="auth-form" id="reset-form" hidden>
+    <form class="auth-form" id="reset-form" autocomplete="off" hidden>
         <label for="reset-password">Nueva contraseña</label>
-        <input id="reset-password" name="password" type="password" autocomplete="new-password" required>
+        <input id="reset-password" name="password" type="password" autocomplete="off" required>
         <label for="reset-password-confirm">Confirmar contraseña</label>
-        <input id="reset-password-confirm" name="confirm-password" type="password" autocomplete="new-password" required>
+        <input id="reset-password-confirm" name="confirm-password" type="password" autocomplete="off" required>
         <button class="auth-submit" type="submit">Guardar nueva contraseña</button>
+    </form>
+
+    <form class="auth-form" id="reactivation-form" hidden>
+        <p>Confirma para reactivar tu cuenta de Cuts Barber.</p>
+        <button class="auth-submit" type="submit">Confirmar reactivación</button>
     </form>
 
     <section class="auth-account" id="account-view" hidden>
@@ -162,16 +171,34 @@
                 <dd id="account-phone"></dd>
             </div>
         </dl>
+        <button class="auth-submit" id="admin-panel-button" type="button" hidden>
+            Abrir panel de administración
+        </button>
+        <button class="auth-submit" id="barber-panel-button" type="button" hidden>
+            Abrir panel de barbero
+        </button>
         <button class="auth-submit" id="logout-button" type="button">Cerrar sesión</button>
+
+        <section class="account-danger-zone" aria-labelledby="delete-account-title">
+            <h4 id="delete-account-title">Eliminar cuenta</h4>
+            <p>Esta acción desactivará tu cuenta permanentemente.</p>
+            <label for="delete-account-password">Contraseña</label>
+            <input id="delete-account-password" type="password" autocomplete="off">
+            <label for="delete-account-confirmation">Escribe <strong>ELIMINAR</strong> para confirmar</label>
+            <input id="delete-account-confirmation" type="text" autocomplete="off">
+            <button class="auth-submit auth-danger-button" id="delete-account-button" type="button">
+                Eliminar mi cuenta
+            </button>
+        </section>
     </section>
 </dialog>
 
 <main>
     <section class="hero" id="inicio">
         <div class="hero-content">
-            <p class="eyebrow">BARBERÍA · ESTILO PERSONAL</p>
-            <h2>Corte limpio.<br><span>Estilo propio.</span></h2>
-            <p class="hero-description">
+            <p class="eyebrow" data-content-key="hero_eyebrow">BARBERÍA · ESTILO PERSONAL</p>
+            <h2><span data-content-key="hero_titulo">Corte limpio.</span><br><span data-content-key="hero_destacado">Estilo propio.</span></h2>
+            <p class="hero-description" data-content-key="hero_descripcion">
                 Un buen corte cambia cómo te sientes. Encuentra tu estilo en Cuts Barber.
             </p>
         </div>
@@ -181,10 +208,10 @@
     </section>
 
     <section class="services section-wrap" id="servicios">
-        <p class="eyebrow">CUIDADO Y ESTILO</p>
-        <h2>Servicios de barbería</h2>
-        <p class="section-intro">Lo esencial para que tu estilo se vea y se sienta bien.</p>
-        <div class="service-grid">
+        <p class="eyebrow" data-content-key="servicios_eyebrow">CUIDADO Y ESTILO</p>
+        <h2 data-content-key="servicios_titulo">Servicios de barbería</h2>
+        <p class="section-intro" data-content-key="servicios_intro">Lo esencial para que tu estilo se vea y se sienta bien.</p>
+        <div class="service-grid" id="service-grid">
             <article class="service-card" id="service-corte">
                 <span class="service-number">01</span>
                 <h3>Corte de cabello</h3>
@@ -203,11 +230,50 @@
         </div>
     </section>
 
+    <section class="staff-section section-wrap" id="barberos" hidden>
+        <p class="eyebrow" data-content-key="equipo_eyebrow">EL EQUIPO</p>
+        <h2 data-content-key="equipo_titulo">Nuestros barberos</h2>
+        <p class="section-intro" data-content-key="equipo_intro">Conoce al equipo de Cuts Barber.</p>
+        <div class="staff-grid" id="staff-grid"></div>
+    </section>
+
+    <section class="booking-section section-wrap" id="reservar">
+        <p class="eyebrow">AGENDA</p>
+        <h2>Reserva tu cita</h2>
+        <p class="section-intro" id="booking-auth-hint">Consulta horarios disponibles y reserva con tu cuenta de cliente.</p>
+        <form class="booking-form" id="booking-form">
+            <label>
+                Servicio
+                <select name="id_servicio" required>
+                    <option value="">Selecciona un servicio</option>
+                </select>
+            </label>
+            <label>
+                Barbero
+                <select name="id_empleado" required disabled>
+                    <option value="">Primero selecciona un servicio</option>
+                </select>
+            </label>
+            <label>
+                Fecha
+                <input name="fecha" type="date" required>
+            </label>
+            <label>
+                Hora disponible
+                <select name="hora" required disabled>
+                    <option value="">Selecciona servicio, barbero y fecha</option>
+                </select>
+            </label>
+            <button class="booking-submit" type="submit" disabled>Reservar cita</button>
+            <p class="booking-message" id="booking-message" role="status" aria-live="polite" hidden></p>
+        </form>
+    </section>
+
     <section class="barberia-section" id="barberia">
         <div class="section-wrap barberia-content">
-            <p class="eyebrow">CUTS BARBER</p>
-            <h2>Tu estilo, a tu manera.</h2>
-            <p>
+            <p class="eyebrow" data-content-key="barberia_eyebrow">CUTS BARBER</p>
+            <h2 data-content-key="barberia_titulo">Tu estilo, a tu manera.</h2>
+            <p data-content-key="barberia_descripcion">
                 Un espacio para renovar tu imagen, cuidar cada detalle y salir con un estilo que se sienta tuyo.
             </p>
         </div>
@@ -228,15 +294,15 @@
             <div class="footer-links">
                 <a href="#inicio">Inicio</a>
                 <a href="#servicios">Servicios</a>
+                <a href="#barberos">Barberos</a>
+                <a href="#reservar">Reservar cita</a>
                 <a href="#barberia">La barbería</a>
             </div>
         </section>
         <section class="footer-group" aria-labelledby="footer-services-title">
             <h2 class="footer-title" id="footer-services-title">Servicios</h2>
             <div class="footer-links">
-                <a href="#service-corte">Corte de cabello</a>
-                <a href="#service-barba">Cuidado de barba</a>
-                <a href="#service-completo">Estilo completo</a>
+                <a href="#reservar">Reservar una cita</a>
             </div>
         </section>
     </div>
@@ -246,6 +312,6 @@
     </div>
 </footer>
 
-<script src="funcionalidades.js" defer></script>
+<script src="funcionalidades.js?v=barber-booking-2" defer></script>
 </body>
 </html>

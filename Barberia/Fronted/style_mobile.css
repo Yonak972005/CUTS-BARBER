@@ -290,6 +290,50 @@
     overflow-wrap: anywhere;
 }
 
+.account-danger-zone {
+    display: grid;
+    gap: 8px;
+    margin-top: 16px;
+    padding-top: 16px;
+    border-top: 1px solid #d5aaa3;
+}
+
+.account-danger-zone h4 {
+    color: #7a1c24;
+    font-family: "Oswald", sans-serif;
+    font-size: 18px;
+}
+
+.account-danger-zone p {
+    color: var(--color-muted);
+    font-size: 13px;
+}
+
+.account-danger-zone input {
+    width: 100%;
+    min-height: 44px;
+    padding: 10px 12px;
+    border: 1px solid #d5aaa3;
+    border-radius: 6px;
+    background: var(--color-white);
+    font: inherit;
+}
+
+.account-danger-zone label {
+    margin-top: 4px;
+    font-weight: 600;
+}
+
+.account-danger-zone strong {
+    color: #7a1c24;
+}
+
+.auth-danger-button,
+.auth-danger-button:hover:not(:disabled) {
+    color: var(--color-white);
+    background: #a52c35;
+}
+
 html {
     scroll-behavior: smooth;
     scroll-padding-top: 120px;
@@ -414,6 +458,123 @@ body {
 .service-card p {
     margin-top: 6px;
     color: var(--color-muted);
+}
+
+.service-card .service-price {
+    margin-top: 14px;
+    color: var(--color-gold-dark);
+    font-weight: 700;
+}
+
+.staff-section {
+    width: min(1120px, 100%);
+    margin: 0 auto;
+    padding: 0 7% 64px;
+}
+
+.staff-section h2 {
+    margin-top: 8px;
+    color: var(--color-ink);
+    font-family: "Oswald", sans-serif;
+    font-size: 34px;
+    text-transform: uppercase;
+}
+
+.staff-grid {
+    display: grid;
+    gap: 14px;
+    margin-top: 26px;
+}
+
+.staff-card {
+    padding: 22px;
+    border: 1px solid var(--color-line);
+    border-top: 3px solid var(--color-gold);
+    border-radius: 8px;
+    background: var(--color-white);
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.05);
+}
+
+.staff-photo {
+    display: block;
+    width: 100%;
+    aspect-ratio: 4 / 3;
+    margin-bottom: 16px;
+    border-radius: 6px;
+    object-fit: cover;
+    background: var(--color-paper);
+}
+
+.staff-card h3 {
+    color: var(--color-ink);
+    font-family: "Oswald", sans-serif;
+    font-size: 22px;
+}
+
+.booking-section {
+    background: var(--color-paper);
+}
+
+.booking-section h2 {
+    margin-top: 8px;
+    color: var(--color-ink);
+    font-family: "Oswald", sans-serif;
+    font-size: 34px;
+    text-transform: uppercase;
+}
+
+.booking-form {
+    display: grid;
+    gap: 16px;
+    max-width: 720px;
+    margin-top: 24px;
+    padding: 22px;
+    border: 1px solid var(--color-line);
+    border-radius: 8px;
+    background: var(--color-white);
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.05);
+}
+
+.booking-form label {
+    display: grid;
+    gap: 7px;
+    color: var(--color-ink);
+    font-weight: 700;
+}
+
+.booking-form input,
+.booking-form select {
+    width: 100%;
+    min-height: 44px;
+    padding: 9px 11px;
+    border: 1px solid var(--color-line);
+    border-radius: 6px;
+    color: var(--color-ink);
+    background: var(--color-white);
+}
+
+.booking-submit {
+    min-height: 46px;
+    padding: 10px 16px;
+    border: 0;
+    border-radius: 6px;
+    color: var(--color-ink);
+    background: var(--color-gold-light);
+    font-weight: 700;
+}
+
+.booking-submit:disabled {
+    cursor: not-allowed;
+    opacity: 0.55;
+}
+
+.booking-message {
+    margin: 0;
+    color: var(--color-ink);
+}
+
+.booking-message[data-state="error"] {
+    color: #8d2930;
 }
 
 .barberia-section {

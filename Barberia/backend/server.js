@@ -1,5 +1,6 @@
 
 const express = require('express');
+const path = require('path');
 
 // Importar las rutas
 const serviciosRoutes = require('./rutas/servicios');
@@ -7,6 +8,9 @@ const empleadosRoutes = require('./rutas/empleados');
 const usuariosRoutes = require('./rutas/usuarios');
 const citasRoutes = require('./rutas/citas');
 const autenticacionRoutes = require('./rutas/autenticacion');
+const administracionRoutes = require('./rutas/administracion');
+const contenidoRoutes = require('./rutas/contenido');
+const barberosRoutes = require('./rutas/barberos');
 const { autenticar } = require('./middleware/autenticacion');
 
 // Inicializar Express
@@ -25,7 +29,7 @@ app.use((req, res, next) => {
     if (origin && allowedFrontendOrigins.has(origin)) {
         res.setHeader('Access-Control-Allow-Origin', origin);
         res.setHeader('Vary', 'Origin');
-        res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+        res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, DELETE, OPTIONS');
         res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
     }
 
@@ -38,6 +42,15 @@ app.use((req, res, next) => {
 
 // Middleware para recibir datos JSON
 app.use(express.json());
+app.use(
+    '/uploads/barberos',
+    express.static(path.join(__dirname, 'uploads', 'barberos'), {
+        dotfiles: 'deny',
+        index: false,
+        maxAge: '1d',
+        setHeaders: (response) => response.setHeader('X-Content-Type-Options', 'nosniff')
+    })
+);
 
 // Registrar las rutas
 app.use('/api/servicios', serviciosRoutes);
@@ -45,6 +58,16 @@ app.use('/api/empleados', empleadosRoutes);
 app.use('/api/usuarios', usuariosRoutes);
 app.use('/api/citas', citasRoutes);
 app.use('/api/auth', autenticacionRoutes);
+app.use('/api/admin', administracionRoutes);
+app.use('/api/barberos', barberosRoutes);
+app.use('/api/contenido', contenidoRoutes);
+
+app.use((error, req, res, next) => {
+    if (error.type === 'entity.too.large') {
+        return res.status(413).json({ mensaje: 'La imagen supera el límite de 4 MB.' });
+    }
+    return next(error);
+});
 
 // Ruta principal
 app.get('/', (req, res) => {

@@ -1,0 +1,216 @@
+<!DOCTYPE html>
+<html lang="es-CO">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#171615">
+    <title>Administración | Cuts Barber</title>
+    <link rel="icon" type="image/jpeg" href="images/CUTSLOGO.jpeg">
+    <link rel="stylesheet" href="reset.css">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Oswald:wght@500;600;700&family=Signika:wght@300..700&display=swap">
+    <link rel="stylesheet" href="style_admin.css?v=barber-scheduling-1">
+</head>
+<body class="admin-body">
+    <div class="admin-layout">
+        <aside class="admin-sidebar">
+            <a class="admin-brand" href="index.html">
+                <img src="images/CUTSLOGO.jpeg" alt="">
+                <span>CUTS BARBER<small>ADMINISTRACIÓN</small></span>
+            </a>
+            <button
+                class="admin-menu-toggle"
+                id="admin-menu-toggle"
+                type="button"
+                aria-controls="admin-navigation"
+                aria-expanded="false"
+            >
+                <span class="admin-menu-icon" aria-hidden="true"><span></span><span></span><span></span></span>
+                <span>Menú</span>
+            </button>
+            <nav class="admin-navigation" id="admin-navigation" aria-label="Administración del sitio">
+                <button class="active" type="button" data-admin-view="resumen">Resumen</button>
+                <button type="button" data-admin-view="citas">Citas</button>
+                <button type="button" data-admin-view="servicios">Servicios</button>
+                <button type="button" data-admin-view="empleados">Barberos</button>
+                <button type="button" data-admin-view="usuarios">Clientes</button>
+                <button type="button" data-admin-view="contenido">Contenido web</button>
+            </nav>
+            <a class="admin-back-link" href="index.html">Volver a la página</a>
+        </aside>
+
+        <main class="admin-main">
+            <header class="admin-header">
+                <div>
+                    <p class="admin-eyebrow">PANEL DE CONTROL</p>
+                    <h1 id="admin-page-title">Resumen</h1>
+                </div>
+                <div class="admin-user">
+                    <span id="admin-user-name">Administrador</span>
+                    <button class="admin-secondary-button" id="admin-logout" type="button">Cerrar sesión</button>
+                </div>
+            </header>
+
+            <p class="admin-message" id="admin-message" role="status" aria-live="polite" hidden></p>
+
+            <section class="admin-view" data-admin-panel="resumen">
+                <div class="admin-stat-grid">
+                    <article class="admin-stat-card"><span>Servicios</span><strong id="stat-services">0</strong></article>
+                    <article class="admin-stat-card"><span>Barberos activos</span><strong id="stat-employees">0</strong></article>
+                    <article class="admin-stat-card"><span>Clientes activos</span><strong id="stat-customers">0</strong></article>
+                    <article class="admin-stat-card"><span>Citas pendientes</span><strong id="stat-appointments">0</strong></article>
+                </div>
+                <div class="admin-panel-card">
+                    <h2>Próximas citas</h2>
+                    <div class="admin-table-wrap">
+                        <table>
+                            <thead><tr><th>Cliente</th><th>Servicio</th><th>Barbero</th><th>Fecha</th><th>Estado</th></tr></thead>
+                            <tbody id="overview-appointments"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </section>
+
+            <section class="admin-view" data-admin-panel="citas" hidden>
+                <div class="admin-section-heading">
+                    <div><p class="admin-eyebrow">AGENDA</p><h2>Administrar citas</h2></div>
+                    <button class="admin-primary-button" type="button" data-new-record="citas">Nueva cita</button>
+                </div>
+                <form class="admin-editor" id="appointment-form" hidden>
+                    <h3 id="appointment-form-title">Nueva cita</h3>
+                    <label>Cliente<select name="id_usuario" required></select></label>
+                    <label>Servicio<select name="id_servicio" required></select></label>
+                    <label>Barbero<select name="id_empleado" required></select></label>
+                    <label>Fecha y hora<input name="fecha_hora" type="datetime-local" step="900" required></label>
+                    <label>Estado
+                        <select name="estado" required>
+                            <option value="PENDIENTE">Pendiente</option>
+                            <option value="CONFIRMADA">Confirmada</option>
+                            <option value="COMPLETADA">Completada</option>
+                            <option value="CANCELADA">Cancelada</option>
+                        </select>
+                    </label>
+                    <div class="admin-form-actions">
+                        <button class="admin-primary-button" type="submit">Guardar cita</button>
+                        <button class="admin-secondary-button" type="button" data-cancel-editor="appointment-form">Cancelar</button>
+                    </div>
+                </form>
+                <div class="admin-panel-card admin-table-wrap">
+                    <table>
+                        <thead><tr><th>Cliente</th><th>Servicio</th><th>Barbero</th><th>Fecha y hora</th><th>Estado</th><th>Acciones</th></tr></thead>
+                        <tbody id="appointments-table"></tbody>
+                    </table>
+                </div>
+            </section>
+
+            <section class="admin-view" data-admin-panel="servicios" hidden>
+                <div class="admin-section-heading">
+                    <div><p class="admin-eyebrow">CATÁLOGO</p><h2>Administrar servicios</h2></div>
+                    <button class="admin-primary-button" type="button" data-new-record="servicios">Nuevo servicio</button>
+                </div>
+                <form class="admin-editor" id="service-form" hidden>
+                    <h3 id="service-form-title">Nuevo servicio</h3>
+                    <label>Nombre<input name="nombre" maxlength="100" required></label>
+                    <label>Precio (COP)<input name="precio" type="number" min="0" step="0.01" required></label>
+                    <label>Duración (minutos)<input name="duracion_minutos" type="number" min="15" max="480" step="15" value="60" required></label>
+                    <label>Descripción<textarea name="descripcion" maxlength="500" rows="3"></textarea></label>
+                    <div class="admin-form-actions">
+                        <button class="admin-primary-button" type="submit">Guardar servicio</button>
+                        <button class="admin-secondary-button" type="button" data-cancel-editor="service-form">Cancelar</button>
+                    </div>
+                </form>
+                <div class="admin-panel-card admin-table-wrap">
+                    <table>
+                        <thead><tr><th>Servicio</th><th>Precio</th><th>Duración</th><th>Descripción</th><th>Estado</th><th>Acciones</th></tr></thead>
+                        <tbody id="services-table"></tbody>
+                    </table>
+                </div>
+            </section>
+
+            <section class="admin-view" data-admin-panel="empleados" hidden>
+                <div class="admin-section-heading">
+                    <div><p class="admin-eyebrow">EQUIPO</p><h2>Administrar barberos</h2></div>
+                    <button class="admin-primary-button" type="button" data-new-record="empleados">Nuevo barbero</button>
+                </div>
+                <form class="admin-editor" id="employee-form" hidden>
+                    <h3 id="employee-form-title">Nuevo barbero</h3>
+                    <label>Nombre<input name="nombre" maxlength="100" required></label>
+                    <label>Correo de acceso<input name="email" type="email" maxlength="150" autocomplete="off" required></label>
+                    <label>Contraseña inicial<input name="password" type="password" minlength="8" autocomplete="new-password" required></label>
+                    <p class="admin-help">Si la cuenta ya existe, deja la contraseña vacía para conservarla. Las cuentas nuevas tendrán el rol BARBERO (3).</p>
+                    <label>Foto del barbero<input name="foto" type="file" accept="image/jpeg,image/png,image/webp"></label>
+                    <p class="admin-help">Formatos permitidos: JPEG, PNG o WebP; máximo 4 MB. Si no seleccionas otra foto, se conserva la actual.</p>
+                    <fieldset class="admin-checkbox-group">
+                        <legend>Servicios que puede atender</legend>
+                        <div class="admin-checkbox-list" id="employee-services-options"></div>
+                    </fieldset>
+                    <p class="admin-help">Marca todos los servicios que puede atender este barbero.</p>
+                    <div class="admin-form-actions">
+                        <button class="admin-primary-button" type="submit">Guardar barbero</button>
+                        <button class="admin-secondary-button" type="button" data-cancel-editor="employee-form">Cancelar</button>
+                    </div>
+                </form>
+                <div class="admin-panel-card admin-table-wrap">
+                    <table>
+                        <thead><tr><th>Foto</th><th>Nombre</th><th>Cuenta</th><th>Servicios</th><th>Estado</th><th>Acciones</th></tr></thead>
+                        <tbody id="employees-table"></tbody>
+                    </table>
+                </div>
+            </section>
+
+            <section class="admin-view" data-admin-panel="usuarios" hidden>
+                <div class="admin-section-heading">
+                    <div><p class="admin-eyebrow">CUENTAS</p><h2>Administrar clientes</h2></div>
+                    <button class="admin-primary-button" type="button" data-new-record="usuarios">Nuevo cliente</button>
+                </div>
+                <form class="admin-editor" id="customer-form" hidden>
+                    <h3 id="customer-form-title">Nuevo cliente</h3>
+                    <label>Nombre<input name="nombre" maxlength="100" required></label>
+                    <label>Correo<input name="email" type="email" maxlength="150" required></label>
+                    <label>Teléfono<input name="telefono" type="tel" maxlength="20" required></label>
+                    <label id="customer-password-label">Contraseña inicial<input name="password" type="password" minlength="8" autocomplete="new-password" required></label>
+                    <p class="admin-help" id="customer-password-help" hidden>Déjalo vacío para conservar la contraseña actual.</p>
+                    <div class="admin-form-actions">
+                        <button class="admin-primary-button" type="submit">Guardar cliente</button>
+                        <button class="admin-secondary-button" type="button" data-cancel-editor="customer-form">Cancelar</button>
+                    </div>
+                </form>
+                <div class="admin-panel-card admin-table-wrap">
+                    <table>
+                        <thead><tr><th>Nombre</th><th>Correo</th><th>Teléfono</th><th>Estado</th><th>Acciones</th></tr></thead>
+                        <tbody id="customers-table"></tbody>
+                    </table>
+                </div>
+            </section>
+
+            <section class="admin-view" data-admin-panel="contenido" hidden>
+                <div class="admin-section-heading">
+                    <div><p class="admin-eyebrow">PÁGINA PÚBLICA</p><h2>Editar contenido visual</h2></div>
+                </div>
+                <form class="admin-editor admin-content-editor" id="content-form">
+                    <h3>Textos de la página principal</h3>
+                    <label>Mensaje superior<input name="mensaje_superior" maxlength="120" required></label>
+                    <label>Etiqueta principal<input name="hero_eyebrow" maxlength="120" required></label>
+                    <label>Título principal<input name="hero_titulo" maxlength="120" required></label>
+                    <label>Título destacado<input name="hero_destacado" maxlength="120" required></label>
+                    <label>Descripción principal<textarea name="hero_descripcion" maxlength="500" rows="3" required></textarea></label>
+                    <label>Etiqueta de servicios<input name="servicios_eyebrow" maxlength="120" required></label>
+                    <label>Título de servicios<input name="servicios_titulo" maxlength="120" required></label>
+                    <label>Introducción de servicios<textarea name="servicios_intro" maxlength="500" rows="2" required></textarea></label>
+                    <label>Etiqueta del equipo<input name="equipo_eyebrow" maxlength="120" required></label>
+                    <label>Título del equipo<input name="equipo_titulo" maxlength="120" required></label>
+                    <label>Introducción del equipo<textarea name="equipo_intro" maxlength="500" rows="2" required></textarea></label>
+                    <label>Etiqueta de la barbería<input name="barberia_eyebrow" maxlength="120" required></label>
+                    <label>Título de la barbería<input name="barberia_titulo" maxlength="120" required></label>
+                    <label>Descripción de la barbería<textarea name="barberia_descripcion" maxlength="1000" rows="3" required></textarea></label>
+                    <div class="admin-form-actions">
+                        <button class="admin-primary-button" type="submit">Publicar cambios</button>
+                    </div>
+                </form>
+            </section>
+        </main>
+    </div>
+    <script src="admin.js?v=barber-scheduling-1" defer></script>
+</body>
+</html>
