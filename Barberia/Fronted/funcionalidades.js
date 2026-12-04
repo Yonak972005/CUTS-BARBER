@@ -1,4 +1,4 @@
-const API_BASE_URL = 'http://127.0.0.1:3000/api';
+const API_BASE_URL = window.CUTS_BARBER_API_BASE_URL;
 const AUTH_API_URL = `${API_BASE_URL}/auth`;
 const AUTH_TOKEN_KEY = 'cutsbarber.token';
 const AUTH_USER_KEY = 'cutsbarber.user';
@@ -490,10 +490,16 @@ async function refreshBookingAvailability() {
 }
 
 function localDateString(date) {
-    const year = date.getFullYear();
-    const month = String(date.getMonth() + 1).padStart(2, '0');
-    const day = String(date.getDate()).padStart(2, '0');
-    return `${year}-${month}-${day}`;
+    const parts = {};
+    new Intl.DateTimeFormat('en-CA', {
+        timeZone: 'America/Bogota',
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit'
+    }).formatToParts(date).forEach((part) => {
+        parts[part.type] = part.value;
+    });
+    return `${parts.year}-${parts.month}-${parts.day}`;
 }
 
 bookingForm.elements.fecha.min = localDateString(new Date());

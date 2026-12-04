@@ -2,6 +2,7 @@ const express = require('express');
 const router = express.Router();
 const db = require('../config/db');
 const bcrypt = require('bcryptjs');
+const { v2: cloudinary } = require('cloudinary');
 const { autenticar, autorizarRoles } = require('../middleware/autenticacion');
 const {
     AgendaValidationError,
@@ -20,6 +21,21 @@ const photoMimeTypes = new Map([
     ['image/png', { extension: 'png', signature: (buffer) => buffer.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10])) }],
     ['image/webp', { extension: 'webp', signature: (buffer) => buffer.toString('ascii', 0, 4) === 'RIFF' && buffer.toString('ascii', 8, 12) === 'WEBP' }]
 ]);
+const cloudinaryCredentials = [
+    process.env.CLOUDINARY_CLOUD_NAME,
+    process.env.CLOUDINARY_API_KEY,
+    process.env.CLOUDINARY_API_SECRET
+];
+const cloudinaryConfigured = cloudinaryCredentials.every(Boolean);
+const cloudinaryPartiallyConfigured = cloudinaryCredentials.some(Boolean) && !cloudinaryConfigured;
+
+if (cloudinaryConfigured) {
+    cloudinary.config({
+        cloud_name: process.env.CLOUDINARY_CLOUD_NAME,
+        api_key: process.env.CLOUDINARY_API_KEY,
+        api_secret: process.env.CLOUDINARY_API_SECRET
+    });
+}
 
 const appointmentStates = new Set([
     'PENDIENTE',
@@ -206,6 +222,40 @@ async function removePhotoFile(filename) {
     }
 }
 
+function uploadCloudinaryPhoto(image) {
+    return new Promise((resolve, reject) => {
+        const uploadStream = cloudinary.uploader.upload_stream(
+            {
+                folder: process.env.CLOUDINARY_FOLDER || 'cuts-barber/barberos',
+                public_id: crypto.randomUUID(),
+                overwrite: false,
+                resource_type: 'image'
+            },
+            (error, result) => {
+                if (error) {
+                    reject(error);
+                    return;
+                }
+                if (!result?.public_id || !result.secure_url) {
+                    reject(new Error('Cloudinary no devolvió los datos de la foto.'));
+                    return;
+                }
+                resolve({ publicId: result.public_id, url: result.secure_url });
+            }
+        );
+        uploadStream.end(image);
+    });
+}
+
+async function removeCloudinaryPhoto(publicId) {
+    const result = await cloudinary.uploader.destroy(publicId, {
+        resource_type: 'image'
+    });
+    if (!['ok', 'not found'].includes(result.result)) {
+        throw new Error('Cloudinary no confirmó la eliminación de la foto.');
+    }
+}
+
 async function activeServicesExist(ids) {
     if (ids.length === 0) {
         return true;
@@ -283,7 +333,8 @@ router.get('/', async (req, res) => {
         );
         const [citas] = await db.query(
             `SELECT c.id_cita, c.id_usuario, c.id_servicio, c.id_empleado,
-                c.fecha_hora, c.duracion_minutos, c.estado,
+                DATE_FORMAT(c.fecha_hora, '%Y-%m-%dT%H:%i:%s-05:00') AS fecha_hora,
+                c.duracion_minutos, c.estado,
                 u.nombre AS cliente, u.email AS correo_cliente, s.nombre AS servicio,
                 e.nombre AS barbero
             FROM citas c
@@ -489,33 +540,58 @@ router.put(
             });
         }
 
-        const filename = `${crypto.randomUUID()}.${imageType.extension}`;
-        const destination = path.join(barberPhotoDirectory, filename);
+        if (cloudinaryPartiallyConfigured) {
+            return res.status(503).json({
+                mensaje: 'La configuración de Cloudinary está incompleta. Revisa sus variables en el servidor.'
+            });
+        }
+        if (process.env.NODE_ENV === 'production' && !cloudinaryConfigured) {
+            return res.status(503).json({
+                mensaje: 'Configura Cloudinary antes de subir fotos en producción.'
+            });
+        }
+
+        let filename = null;
+        let uploadedPhoto = null;
         let photoSaved = false;
         try {
-            await fs.mkdir(barberPhotoDirectory, { recursive: true });
-            await fs.writeFile(destination, image, { flag: 'wx' });
             const [employees] = await db.execute(
-                'SELECT foto_url FROM empleados WHERE id_empleado = ?',
+                'SELECT foto_url, foto_public_id FROM empleados WHERE id_empleado = ?',
                 [id]
             );
             if (!employees.length) {
-                await removePhotoFile(filename);
                 return res.status(404).json({ mensaje: 'El barbero no existe.' });
             }
+            if (employees[0].foto_public_id && !cloudinaryConfigured) {
+                return res.status(503).json({
+                    mensaje: 'Configura Cloudinary para reemplazar la foto actual.'
+                });
+            }
 
-            const photoUrl = `/uploads/barberos/${filename}`;
+            if (cloudinaryConfigured) {
+                uploadedPhoto = await uploadCloudinaryPhoto(image);
+            } else {
+                filename = `${crypto.randomUUID()}.${imageType.extension}`;
+                await fs.mkdir(barberPhotoDirectory, { recursive: true });
+                await fs.writeFile(path.join(barberPhotoDirectory, filename), image, { flag: 'wx' });
+            }
+
+            const photoUrl = uploadedPhoto?.url || `/uploads/barberos/${filename}`;
             await db.execute(
-                'UPDATE empleados SET foto_url = ? WHERE id_empleado = ?',
-                [photoUrl, id]
+                'UPDATE empleados SET foto_url = ?, foto_public_id = ? WHERE id_empleado = ?',
+                [photoUrl, uploadedPhoto?.publicId || null, id]
             );
             photoSaved = true;
-            const previousFilename = storedPhotoFilename(employees[0].foto_url);
             try {
-                await removePhotoFile(previousFilename);
+                if (employees[0].foto_public_id) {
+                    await removeCloudinaryPhoto(employees[0].foto_public_id);
+                } else {
+                    await removePhotoFile(storedPhotoFilename(employees[0].foto_url));
+                }
             } catch (error) {
                 console.error('No se pudo retirar la foto anterior del barbero:', error);
-                return res.status(500).json({
+                return res.json({
+                    foto_url: photoUrl,
                     mensaje: 'La foto se actualizó, pero no se pudo retirar la imagen anterior.'
                 });
             }
@@ -523,7 +599,11 @@ router.put(
         } catch (error) {
             if (!photoSaved) {
                 try {
-                    await removePhotoFile(filename);
+                    if (uploadedPhoto) {
+                        await removeCloudinaryPhoto(uploadedPhoto.publicId);
+                    } else {
+                        await removePhotoFile(filename);
+                    }
                 } catch (cleanupError) {
                     console.error('No se pudo limpiar la foto temporal del barbero:', cleanupError);
                 }
@@ -574,7 +654,7 @@ router.delete('/empleados/:id', async (req, res) => {
         await connection.beginTransaction();
 
         const [employees] = await connection.execute(
-            'SELECT id_empleado, id_usuario, foto_url FROM empleados WHERE id_empleado = ? FOR UPDATE',
+            'SELECT id_empleado, id_usuario, foto_url, foto_public_id FROM empleados WHERE id_empleado = ? FOR UPDATE',
             [id]
         );
         if (employees.length === 0) {
@@ -608,14 +688,27 @@ router.delete('/empleados/:id', async (req, res) => {
             [id]
         );
         await connection.commit();
-        if (employees[0].foto_url) {
+        let photoCleanupFailed = false;
+        if (employees[0].foto_public_id) {
+            try {
+                await removeCloudinaryPhoto(employees[0].foto_public_id);
+            } catch (error) {
+                console.error('No se pudo eliminar la foto del barbero en Cloudinary:', error);
+                photoCleanupFailed = true;
+            }
+        } else if (employees[0].foto_url) {
             try {
                 await removePhotoFile(storedPhotoFilename(employees[0].foto_url));
             } catch (error) {
                 console.error('No se pudo eliminar la foto del barbero:', error);
+                photoCleanupFailed = true;
             }
         }
-        res.json({ mensaje: 'Barbero eliminado.' });
+        res.json({
+            mensaje: photoCleanupFailed
+                ? 'Barbero eliminado, pero no se pudo eliminar su foto del almacenamiento.'
+                : 'Barbero eliminado.'
+        });
     } catch (error) {
         if (connection) {
             await connection.rollback();

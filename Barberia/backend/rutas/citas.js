@@ -45,17 +45,27 @@ router.get('/', async (req, res) => {
         let rows;
         if (req.usuario.rol === 'BARBERO') {
             [rows] = await db.execute(
-                `SELECT c.*
+                `SELECT c.id_cita, c.id_usuario, c.id_empleado, c.id_servicio,
+                    DATE_FORMAT(c.fecha_hora, '%Y-%m-%dT%H:%i:%s-05:00') AS fecha_hora,
+                    c.estado, c.duracion_minutos
                 FROM citas c
                 INNER JOIN empleados e ON e.id_empleado = c.id_empleado
                 WHERE e.id_usuario = ? AND e.activo = 1`,
                 [req.usuario.id_usuario]
             );
         } else if (['SUPERADMIN', 'ADMIN'].includes(req.usuario.rol)) {
-            [rows] = await db.query('SELECT * FROM citas');
+            [rows] = await db.query(
+                `SELECT id_cita, id_usuario, id_empleado, id_servicio,
+                    DATE_FORMAT(fecha_hora, '%Y-%m-%dT%H:%i:%s-05:00') AS fecha_hora,
+                    estado, duracion_minutos
+                FROM citas`
+            );
         } else {
             [rows] = await db.execute(
-                'SELECT * FROM citas WHERE id_usuario = ?',
+                `SELECT id_cita, id_usuario, id_empleado, id_servicio,
+                    DATE_FORMAT(fecha_hora, '%Y-%m-%dT%H:%i:%s-05:00') AS fecha_hora,
+                    estado, duracion_minutos
+                FROM citas WHERE id_usuario = ?`,
                 [req.usuario.id_usuario]
             );
         }

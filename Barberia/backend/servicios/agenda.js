@@ -1,6 +1,11 @@
 class AgendaValidationError extends Error {}
 
 const SLOT_INTERVAL_MINUTES = 15;
+const BOGOTA_UTC_OFFSET = '-05:00';
+
+function bogotaTimestamp(value) {
+    return new Date(`${value}:00${BOGOTA_UTC_OFFSET}`).getTime();
+}
 
 function parseDate(value) {
     if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) {
@@ -40,7 +45,7 @@ function parseDateTime(value) {
         weekday: date.weekday,
         minuteOfDay: hour * 60 + minute,
         value,
-        timestamp: new Date(`${value}:00`).getTime()
+        timestamp: bogotaTimestamp(value)
     };
 }
 
@@ -111,7 +116,7 @@ async function getAvailableSlots(connection, options) {
     const bookedRanges = appointments
         .filter((appointment) => Number(appointment.id_cita) !== Number(options.excluir_cita_id))
         .map((appointment) => {
-            const startsAt = new Date(`${appointment.fecha_hora}:00`).getTime();
+            const startsAt = bogotaTimestamp(appointment.fecha_hora);
             return {
                 startsAt,
                 endsAt: startsAt + Number(appointment.duracion_minutos) * 60000
@@ -125,7 +130,7 @@ async function getAvailableSlots(connection, options) {
         startMinute += SLOT_INTERVAL_MINUTES
     ) {
         const time = formatTime(startMinute);
-        const startsAt = new Date(`${parsedDate.value}T${time}:00`).getTime();
+        const startsAt = bogotaTimestamp(`${parsedDate.value}T${time}`);
         if (!options.incluir_pasadas && startsAt <= Date.now()) {
             continue;
         }

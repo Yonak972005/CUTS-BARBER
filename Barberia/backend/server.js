@@ -1,6 +1,11 @@
 
 const express = require('express');
 const path = require('path');
+const dotenv = require('dotenv');
+
+dotenv.config({
+    path: path.join(__dirname, '.env')
+});
 
 // Importar las rutas
 const serviciosRoutes = require('./rutas/servicios');
@@ -83,8 +88,11 @@ app.get('/api/protegida', autenticar, (req, res) => {
 });
 
 // Iniciar el servidor
-const PORT = 3000;
+const PORT = Number(process.env.PORT || 3000);
+if (!Number.isInteger(PORT) || PORT < 1 || PORT > 65535) {
+    throw new Error('PORT debe ser un número entero entre 1 y 65535.');
+}
 
-app.listen(PORT, () => {
-    console.log(`Servidor funcionando en http://localhost:${PORT}`);
+app.listen(PORT, '0.0.0.0', () => {
+    console.log(`Servidor escuchando en el puerto ${PORT}.`);
 });

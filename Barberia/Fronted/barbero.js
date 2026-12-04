@@ -1,4 +1,5 @@
-const BARBER_API_URL = 'http://127.0.0.1:3000/api/barberos';
+const API_BASE_URL = window.CUTS_BARBER_API_BASE_URL;
+const BARBER_API_URL = `${API_BASE_URL}/barberos`;
 const BARBER_TOKEN_KEY = 'cutsbarber.token';
 const BARBER_USER_KEY = 'cutsbarber.user';
 const barberToken = sessionStorage.getItem(BARBER_TOKEN_KEY);
@@ -109,6 +110,7 @@ function formatAppointmentDate(value) {
         return String(value);
     }
     return date.toLocaleString('es-CO', {
+        timeZone: 'America/Bogota',
         dateStyle: 'medium',
         timeStyle: 'short'
     });

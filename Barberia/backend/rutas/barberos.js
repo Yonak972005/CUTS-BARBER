@@ -103,7 +103,9 @@ router.get('/citas', async (req, res) => {
             return res.status(404).json({ mensaje: 'No hay un perfil activo asociado a esta cuenta.' });
         }
         const [appointments] = await db.execute(
-            `SELECT c.id_cita, c.fecha_hora, c.duracion_minutos, c.estado,
+            `SELECT c.id_cita,
+                DATE_FORMAT(c.fecha_hora, '%Y-%m-%dT%H:%i:%s-05:00') AS fecha_hora,
+                c.duracion_minutos, c.estado,
                 u.nombre AS cliente, u.telefono AS telefono_cliente,
                 s.nombre AS servicio
             FROM citas c

@@ -1,4 +1,4 @@
-const ADMIN_API_URL = 'http://127.0.0.1:3000/api';
+const ADMIN_API_URL = window.CUTS_BARBER_API_BASE_URL;
 const ADMIN_TOKEN_KEY = 'cutsbarber.token';
 const ADMIN_USER_KEY = 'cutsbarber.user';
 const adminToken = sessionStorage.getItem(ADMIN_TOKEN_KEY);
@@ -118,12 +118,23 @@ function formatDate(value, forInput) {
     if (Number.isNaN(date.getTime())) {
         return '';
     }
+    const parts = {};
+    new Intl.DateTimeFormat('en-CA', {
+        timeZone: 'America/Bogota',
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+        hour: '2-digit',
+        minute: '2-digit',
+        hourCycle: 'h23'
+    }).formatToParts(date).forEach((part) => {
+        parts[part.type] = part.value;
+    });
     if (forInput) {
-        return new Date(date.getTime() - date.getTimezoneOffset() * 60000)
-            .toISOString()
-            .slice(0, 16);
+        return `${parts.year}-${parts.month}-${parts.day}T${parts.hour}:${parts.minute}`;
     }
     return date.toLocaleString('es-CO', {
+        timeZone: 'America/Bogota',
         dateStyle: 'medium',
         timeStyle: 'short'
     });
