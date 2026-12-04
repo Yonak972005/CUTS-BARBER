@@ -6,6 +6,8 @@ const dayNames = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes
 const scheduleForm = document.querySelector('#barber-schedule-form');
 const scheduleList = document.querySelector('#barber-day-list');
 const appointmentsBody = document.querySelector('#barber-appointments');
+const descriptionForm = document.querySelector('#barber-description-form');
+const descriptionInput = document.querySelector('#barber-description');
 const message = document.querySelector('#barber-message');
 const menuToggle = document.querySelector('#barber-menu-toggle');
 const sidebar = document.querySelector('.admin-sidebar');
@@ -194,6 +196,7 @@ async function loadBarberData() {
     ]);
     document.querySelector('#barber-name').textContent = profile.nombre;
     document.querySelector('#barber-account-name').textContent = getStoredUser()?.nombre || '';
+    descriptionInput.value = profile.descripcion || '';
     if (profile.foto_url) {
         const photo = document.querySelector('#barber-photo');
         photo.src = new URL(profile.foto_url, BARBER_API_URL).href;
@@ -203,6 +206,24 @@ async function loadBarberData() {
     buildScheduleRows(profile.horarios || []);
     renderAppointments(appointments);
 }
+
+descriptionForm.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const submitButton = descriptionForm.querySelector('[type="submit"]');
+    submitButton.disabled = true;
+    try {
+        const result = await barberRequest('/me/descripcion', {
+            method: 'PATCH',
+            body: JSON.stringify({ descripcion: descriptionInput.value.trim() })
+        });
+        descriptionInput.value = result.descripcion;
+        setMessage(result.mensaje, 'success');
+    } catch (error) {
+        setMessage(error.message, 'error');
+    } finally {
+        submitButton.disabled = false;
+    }
+});
 
 scheduleForm.addEventListener('submit', async (event) => {
     event.preventDefault();

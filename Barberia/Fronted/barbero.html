@@ -11,7 +11,7 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Oswald:wght@500;600;700&family=Signika:wght@300..700&display=swap">
     <link rel="stylesheet" href="style_admin.css?v=barber-scheduling-1">
-    <link rel="stylesheet" href="style_barbero.css">
+    <link rel="stylesheet" href="style_barbero.css?v=barber-profile-1">
 </head>
 <body class="admin-body">
     <div class="admin-layout">
@@ -31,6 +31,7 @@
                 <span>Menú</span>
             </button>
             <nav class="admin-navigation" id="barber-navigation" aria-label="Panel del barbero">
+                <a href="#perfil">Mi descripción</a>
                 <a href="#horario">Mi horario</a>
                 <a href="#citas">Mis citas</a>
             </nav>
@@ -53,6 +54,24 @@
             </header>
 
             <p class="admin-message" id="barber-message" role="status" aria-live="polite" hidden></p>
+
+            <section id="perfil">
+                <div class="admin-section-heading">
+                    <div>
+                        <p class="admin-eyebrow">PERFIL PÚBLICO</p>
+                        <h2>Mi descripción</h2>
+                    </div>
+                </div>
+                <form class="admin-editor barber-description-form" id="barber-description-form">
+                    <h3>Cuéntales sobre tu trabajo</h3>
+                    <p class="admin-help">Esta descripción aparecerá en tu tarjeta pública. Puedes editarla cuando quieras (máximo 500 caracteres).</p>
+                    <label for="barber-description">Descripción</label>
+                    <textarea id="barber-description" name="descripcion" maxlength="500" rows="5"></textarea>
+                    <div class="admin-form-actions">
+                        <button class="admin-primary-button" type="submit">Guardar descripción</button>
+                    </div>
+                </form>
+            </section>
 
             <section id="horario">
                 <div class="admin-section-heading">
@@ -89,6 +108,6 @@
             </section>
         </main>
     </div>
-    <script src="barbero.js?v=barber-portal-1" defer></script>
+    <script src="barbero.js?v=barber-portal-2" defer></script>
 </body>
 </html>

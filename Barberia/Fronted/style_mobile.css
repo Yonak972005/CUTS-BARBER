@@ -218,6 +218,28 @@
     font-size: 13px;
 }
 
+.app-toast {
+    position: fixed;
+    z-index: 2000;
+    bottom: 24px;
+    left: 50%;
+    width: min(420px, calc(100vw - 32px));
+    margin: 0;
+    padding: 14px 18px;
+    transform: translateX(-50%);
+    border: 1px solid var(--color-gold);
+    border-left-width: 4px;
+    border-radius: 8px;
+    color: var(--color-white);
+    background: var(--color-dark);
+    box-shadow: 0 8px 28px rgba(0, 0, 0, 0.28);
+    text-align: center;
+}
+
+.app-toast[hidden] {
+    display: none;
+}
+
 .auth-submit {
     min-height: 44px;
     margin-top: 10px;
@@ -233,6 +255,15 @@
 
 .auth-submit:hover:not(:disabled) {
     background: var(--color-gold-light);
+}
+
+#logout-button {
+    color: var(--color-white);
+    background: var(--color-dark);
+}
+
+#logout-button:hover:not(:disabled) {
+    background: var(--color-ink);
 }
 
 .auth-submit:disabled {
@@ -290,12 +321,102 @@
     overflow-wrap: anywhere;
 }
 
+.account-settings-actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+    margin-top: 8px;
+}
+
+.account-settings-toggle {
+    min-width: 0;
+    min-height: 44px;
+    padding: 8px 10px;
+    border: 1px solid var(--color-gold);
+    border-radius: 6px;
+    color: var(--color-white);
+    background: var(--color-dark);
+    font: inherit;
+    font-size: 13px;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+.account-settings-toggle:hover {
+    background: var(--color-ink);
+}
+
+.account-settings {
+    display: grid;
+    gap: 16px;
+    margin-top: 12px;
+    padding-top: 14px;
+    border-top: 1px solid var(--color-line);
+}
+
+.account-settings[hidden] {
+    display: none;
+}
+
+.account-settings h4 {
+    font-family: "Oswald", sans-serif;
+    font-size: 20px;
+}
+
+.account-settings-form {
+    display: grid;
+    gap: 8px;
+}
+
+.account-settings-form label {
+    margin-top: 4px;
+    font-weight: 600;
+}
+
+.account-settings-form input {
+    width: 100%;
+    min-height: 44px;
+    padding: 10px 12px;
+    border: 1px solid var(--color-line);
+    border-radius: 6px;
+    color: var(--color-ink);
+    background: var(--color-white);
+    font: inherit;
+}
+
+.account-settings-form input:focus {
+    border-color: var(--color-gold-dark);
+    outline: 2px solid rgba(194, 154, 83, 0.25);
+}
+
 .account-danger-zone {
     display: grid;
     gap: 8px;
     margin-top: 16px;
     padding-top: 16px;
     border-top: 1px solid #d5aaa3;
+}
+
+.account-danger-zone[hidden] {
+    display: none;
+}
+
+.account-delete-toggle {
+    width: fit-content;
+    min-height: 0;
+    margin-top: 6px;
+    padding: 4px 0;
+    border: 0;
+    color: var(--color-muted);
+    background: transparent;
+    font: inherit;
+    font-size: 12px;
+    text-decoration: underline;
+    cursor: pointer;
+}
+
+.account-delete-toggle:hover {
+    color: var(--color-ink);
 }
 
 .account-danger-zone h4 {
@@ -509,6 +630,79 @@ body {
     color: var(--color-ink);
     font-family: "Oswald", sans-serif;
     font-size: 22px;
+}
+
+.staff-description {
+    margin-top: 8px;
+    color: var(--color-muted);
+    line-height: 1.5;
+    overflow-wrap: anywhere;
+}
+
+.staff-services {
+    margin-top: 14px;
+    padding-top: 12px;
+    border-top: 1px solid var(--color-line);
+}
+
+.staff-services summary {
+    color: var(--color-ink);
+    font-weight: 700;
+    cursor: pointer;
+}
+
+.staff-services[open] summary {
+    margin-bottom: 8px;
+}
+
+.staff-service-list {
+    display: grid;
+    gap: 8px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.staff-service-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 10px;
+    padding-top: 10px;
+    border-top: 1px solid var(--color-line);
+}
+
+.staff-service-info {
+    display: grid;
+    gap: 3px;
+    min-width: 0;
+}
+
+.staff-service-name {
+    overflow-wrap: anywhere;
+}
+
+.staff-service-meta,
+.staff-service-empty {
+    color: var(--color-muted);
+    font-size: 13px;
+}
+
+.staff-book-button {
+    min-height: 40px;
+    padding: 8px 12px;
+    border: 1px solid var(--color-gold);
+    border-radius: 6px;
+    color: var(--color-white);
+    background: var(--color-dark);
+    font: inherit;
+    font-size: 13px;
+    font-weight: 700;
+    white-space: nowrap;
+}
+
+.staff-book-button:hover {
+    background: var(--color-ink);
 }
 
 .booking-section {

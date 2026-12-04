@@ -45,7 +45,7 @@
 
     <!-- Estilos -->
     <link rel="stylesheet" href="reset.css">
-    <link rel="stylesheet" href="style_mobile.css?v=barber-booking-1">
+    <link rel="stylesheet" href="style_mobile.css?v=barber-booking-7">
     <link rel="stylesheet" href="style_pc.css?v=barber-booking-1">
     <link rel="stylesheet" href="style_footer.css">
 
@@ -126,7 +126,8 @@
         <p class="auth-hint">El correo y el teléfono son necesarios para crear tu cuenta.</p>
 
         <label for="register-password">Contraseña</label>
-        <input id="register-password" name="password" type="password" autocomplete="off" required>
+        <input id="register-password" name="password" type="password" autocomplete="off" minlength="8" maxlength="72" aria-describedby="register-password-hint" required>
+        <p class="auth-hint" id="register-password-hint">Entre 8 y 72 caracteres; incluye mayúscula, minúscula, número y carácter especial.</p>
 
         <button class="auth-submit" type="submit">Crear cuenta</button>
         <p class="auth-switch">
@@ -147,9 +148,10 @@
 
     <form class="auth-form" id="reset-form" autocomplete="off" hidden>
         <label for="reset-password">Nueva contraseña</label>
-        <input id="reset-password" name="password" type="password" autocomplete="off" required>
+        <input id="reset-password" name="password" type="password" autocomplete="off" minlength="8" maxlength="72" aria-describedby="reset-password-hint" required>
+        <p class="auth-hint" id="reset-password-hint">Entre 8 y 72 caracteres; incluye mayúscula, minúscula, número y carácter especial.</p>
         <label for="reset-password-confirm">Confirmar contraseña</label>
-        <input id="reset-password-confirm" name="confirm-password" type="password" autocomplete="off" required>
+        <input id="reset-password-confirm" name="confirm-password" type="password" autocomplete="off" minlength="8" maxlength="72" required>
         <button class="auth-submit" type="submit">Guardar nueva contraseña</button>
     </form>
 
@@ -179,8 +181,48 @@
         </button>
         <button class="auth-submit" id="logout-button" type="button">Cerrar sesión</button>
 
-        <section class="account-danger-zone" aria-labelledby="delete-account-title">
-            <h4 id="delete-account-title">Eliminar cuenta</h4>
+        <div class="account-settings-actions">
+            <button class="account-settings-toggle" id="show-contact-settings" type="button">
+                Editar correo y teléfono
+            </button>
+            <button class="account-settings-toggle" id="show-password-settings" type="button">
+                Cambiar contraseña
+            </button>
+        </div>
+        <section class="account-settings" id="contact-settings" aria-labelledby="contact-settings-title" hidden>
+            <h4 id="contact-settings-title">Actualizar datos de contacto</h4>
+            <form class="account-settings-form" id="contact-form">
+                <label for="settings-email">Correo electrónico</label>
+                <input id="settings-email" name="email" type="email" autocomplete="email" required>
+                <label for="settings-phone">Teléfono</label>
+                <input id="settings-phone" name="telefono" type="tel" autocomplete="tel" required>
+                <label for="contact-current-password">Confirma con tu contraseña actual</label>
+                <input id="contact-current-password" name="password_actual" type="password" autocomplete="current-password" required>
+                <button class="auth-submit" type="submit">Guardar datos de contacto</button>
+            </form>
+            <button class="auth-submit" id="cancel-contact-settings" type="button">Cancelar</button>
+        </section>
+
+        <section class="account-settings" id="password-settings" aria-labelledby="password-settings-title" hidden>
+            <h4 id="password-settings-title">Cambiar contraseña</h4>
+            <form class="account-settings-form" id="change-password-form">
+                <label for="current-password">Contraseña actual</label>
+                <input id="current-password" name="password_actual" type="password" autocomplete="current-password" required>
+                <label for="new-password">Nueva contraseña</label>
+                <input id="new-password" name="password_nueva" type="password" autocomplete="new-password" minlength="8" maxlength="72" aria-describedby="change-password-hint" required>
+                <p class="auth-hint" id="change-password-hint">Entre 8 y 72 caracteres; incluye mayúscula, minúscula, número y carácter especial.</p>
+                <label for="confirm-new-password">Confirmar nueva contraseña</label>
+                <input id="confirm-new-password" name="confirm-password" type="password" autocomplete="new-password" minlength="8" maxlength="72" required>
+                <button class="auth-submit" type="submit">Actualizar contraseña</button>
+            </form>
+            <button class="auth-submit" id="cancel-password-settings" type="button">Cancelar</button>
+        </section>
+
+        <button class="account-delete-toggle" id="show-delete-account" type="button">
+            Eliminar cuenta
+        </button>
+        <section class="account-danger-zone" id="account-danger-zone" aria-labelledby="delete-account-title" hidden>
+            <h4 id="delete-account-title">Confirmar eliminación de cuenta</h4>
             <p>Esta acción desactivará tu cuenta permanentemente.</p>
             <label for="delete-account-password">Contraseña</label>
             <input id="delete-account-password" type="password" autocomplete="off">
@@ -189,9 +231,11 @@
             <button class="auth-submit auth-danger-button" id="delete-account-button" type="button">
                 Eliminar mi cuenta
             </button>
+            <button class="auth-submit" id="cancel-delete-account" type="button">Cancelar</button>
         </section>
     </section>
 </dialog>
+<div class="app-toast" id="app-toast" role="status" aria-live="polite" aria-atomic="true" hidden></div>
 
 <main>
     <section class="hero" id="inicio">
@@ -312,6 +356,6 @@
     </div>
 </footer>
 
-<script src="funcionalidades.js?v=barber-booking-2" defer></script>
+<script src="funcionalidades.js?v=barber-booking-5" defer></script>
 </body>
 </html>

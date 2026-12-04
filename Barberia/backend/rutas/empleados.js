@@ -5,7 +5,8 @@ const db = require('../config/db');
 router.get('/', async (req, res) => {
     try {
         const [rows] = await db.query(
-            `SELECT e.id_empleado, e.nombre, e.foto_url, es.id_servicio, s.nombre AS servicio
+            `SELECT e.id_empleado, e.nombre, e.foto_url, e.descripcion,
+                es.id_servicio, s.nombre AS servicio, s.precio, s.duracion_minutos
             FROM empleados e
             LEFT JOIN empleado_servicios es ON es.id_empleado = e.id_empleado
             LEFT JOIN servicios s
@@ -15,19 +16,34 @@ router.get('/', async (req, res) => {
         );
 
         const employeesById = new Map();
-        rows.forEach(({ id_empleado, nombre, foto_url, id_servicio, servicio }) => {
+        rows.forEach(({
+            id_empleado,
+            nombre,
+            foto_url,
+            descripcion,
+            id_servicio,
+            servicio,
+            precio,
+            duracion_minutos
+        }) => {
             if (!employeesById.has(id_empleado)) {
                 employeesById.set(id_empleado, {
                     id_empleado,
                     nombre,
                     foto_url,
+                    descripcion,
                     id_servicios: [],
                     servicios: []
                 });
             }
             if (id_servicio && servicio) {
                 employeesById.get(id_empleado).id_servicios.push(id_servicio);
-                employeesById.get(id_empleado).servicios.push(servicio);
+                employeesById.get(id_empleado).servicios.push({
+                    id_servicio,
+                    nombre: servicio,
+                    precio,
+                    duracion_minutos
+                });
             }
         });
 

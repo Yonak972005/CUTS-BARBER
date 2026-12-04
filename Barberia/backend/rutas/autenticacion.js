@@ -43,6 +43,19 @@ const accountReactivationLimiter = rateLimit({
 const passwordRecoveryMessage =
     'Si el correo está registrado, recibirás instrucciones para recuperar tu contraseña.';
 
+const passwordPolicyMessage =
+    'La contraseña debe tener entre 8 y 72 caracteres e incluir mayúscula, minúscula, número y carácter especial.';
+
+function isSecurePassword(password) {
+    return typeof password === 'string' &&
+        Array.from(password).length >= 8 &&
+        Buffer.byteLength(password, 'utf8') <= 72 &&
+        /\p{Ll}/u.test(password) &&
+        /\p{Lu}/u.test(password) &&
+        /\p{N}/u.test(password) &&
+        /[^\p{L}\p{N}\s]/u.test(password);
+}
+
 function createMailConfiguration() {
     const host = process.env.SMTP_HOST;
     const port = Number(process.env.SMTP_PORT);
@@ -90,11 +103,22 @@ router.post('/registro', async (req, res) => {
         const email = typeof req.body.email === 'string' ? req.body.email.trim() : '';
         const telefono = typeof req.body.telefono === 'string' ? req.body.telefono.trim() : '';
 
+        if (!process.env.JWT_SECRET) {
+            console.error('JWT_SECRET no está configurado');
+            return res.status(500).json({
+                mensaje: 'Error de configuración del servidor'
+            });
+        }
+
         // 2. Validar datos obligatorios
         if (!nombre || !password) {
             return res.status(400).json({
                 mensaje: 'El nombre y la contraseña son obligatorios'
             });
+        }
+
+        if (!isSecurePassword(password)) {
+            return res.status(400).json({ mensaje: passwordPolicyMessage });
         }
 
         // 3. Comprobar que estén ambos datos de contacto
@@ -155,15 +179,28 @@ router.post('/registro', async (req, res) => {
             ]
         );
 
-        // 8. Responder al registro
+        const usuario = {
+            id_usuario: resultado.insertId,
+            nombre,
+            telefono,
+            email,
+            id_rol
+        };
+        const token = jwt.sign(
+            {
+                id_usuario: usuario.id_usuario,
+                id_rol: usuario.id_rol
+            },
+            process.env.JWT_SECRET,
+            { expiresIn: '2h' }
+        );
+
+        // 8. Responder con la sesión iniciada
         res.status(201).json({
-            mensaje: 'Usuario registrado correctamente',
+            mensaje: 'Cuenta creada. Ya puedes reservar tu cita.',
+            token,
             usuario: {
-                id_usuario: resultado.insertId,
-                nombre,
-                telefono: telefono || null,
-                email: email || null,
-                id_rol
+                ...usuario
             }
         });
 
@@ -640,6 +677,186 @@ router.delete('/cuenta', autenticar, async (req, res) => {
 });
 
 // ==========================================
+// ACTUALIZAR DATOS DE CONTACTO
+// ==========================================
+
+router.patch('/cuenta/contacto', autenticar, async (req, res) => {
+    const body = req.body || {};
+    const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
+    const telefono = typeof body.telefono === 'string' ? body.telefono.trim() : '';
+    const password = typeof body.password_actual === 'string' ? body.password_actual : '';
+
+    if (
+        !email ||
+        email.length > 150 ||
+        !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ||
+        !telefono ||
+        telefono.length > 20 ||
+        !password
+    ) {
+        return res.status(400).json({
+            mensaje: 'Ingresa un correo, teléfono y contraseña actual válidos.'
+        });
+    }
+
+    try {
+        const [usuarios] = await db.execute(
+            `SELECT id_usuario, nombre, email, telefono, password_hash, id_rol
+            FROM usuarios
+            WHERE id_usuario = ? AND estado = 1
+            LIMIT 1`,
+            [req.usuario.id_usuario]
+        );
+
+        if (usuarios.length === 0) {
+            return res.status(404).json({
+                mensaje: 'La cuenta no existe o está desactivada.'
+            });
+        }
+
+        const usuario = usuarios[0];
+        if (!(await bcrypt.compare(password, usuario.password_hash))) {
+            return res.status(401).json({
+                mensaje: 'La contraseña actual no es correcta.'
+            });
+        }
+
+        const [duplicados] = await db.execute(
+            `SELECT id_usuario
+            FROM usuarios
+            WHERE (email = ? OR telefono = ?) AND id_usuario <> ?
+            LIMIT 1`,
+            [email, telefono, req.usuario.id_usuario]
+        );
+
+        if (duplicados.length > 0) {
+            return res.status(409).json({
+                mensaje: 'Ese correo o teléfono ya está registrado.'
+            });
+        }
+
+        await db.execute(
+            'UPDATE usuarios SET email = ?, telefono = ? WHERE id_usuario = ?',
+            [email, telefono, req.usuario.id_usuario]
+        );
+
+        return res.status(200).json({
+            mensaje: 'Correo y teléfono actualizados correctamente.',
+            usuario: {
+                id_usuario: usuario.id_usuario,
+                nombre: usuario.nombre,
+                email,
+                telefono,
+                id_rol: usuario.id_rol
+            }
+        });
+    } catch (error) {
+        console.error('Error al actualizar los datos de contacto:', error);
+        if (error.code === 'ER_DUP_ENTRY') {
+            return res.status(409).json({
+                mensaje: 'Ese correo o teléfono ya está registrado.'
+            });
+        }
+        return res.status(500).json({
+            mensaje: 'No se pudieron actualizar los datos de contacto.'
+        });
+    }
+});
+
+// ==========================================
+// CAMBIAR CONTRASEÑA
+// ==========================================
+
+router.patch('/cuenta/contrasena', autenticar, async (req, res) => {
+    const body = req.body || {};
+    const passwordActual = typeof body.password_actual === 'string'
+        ? body.password_actual
+        : '';
+    const passwordNueva = typeof body.password_nueva === 'string'
+        ? body.password_nueva
+        : '';
+
+    if (
+        !passwordActual ||
+        !isSecurePassword(passwordNueva)
+    ) {
+        return res.status(400).json({
+            mensaje: passwordActual
+                ? passwordPolicyMessage
+                : 'Ingresa tu contraseña actual y una nueva contraseña válida.'
+        });
+    }
+
+    let connection;
+    let transactionStarted = false;
+    try {
+        connection = await db.getConnection();
+        await connection.beginTransaction();
+        transactionStarted = true;
+
+        const [usuarios] = await connection.execute(
+            `SELECT password_hash
+            FROM usuarios
+            WHERE id_usuario = ? AND estado = 1
+            FOR UPDATE`,
+            [req.usuario.id_usuario]
+        );
+
+        if (usuarios.length === 0) {
+            await connection.rollback();
+            transactionStarted = false;
+            return res.status(404).json({
+                mensaje: 'La cuenta no existe o está desactivada.'
+            });
+        }
+
+        if (!(await bcrypt.compare(passwordActual, usuarios[0].password_hash))) {
+            await connection.rollback();
+            transactionStarted = false;
+            return res.status(401).json({
+                mensaje: 'La contraseña actual no es correcta.'
+            });
+        }
+
+        if (await bcrypt.compare(passwordNueva, usuarios[0].password_hash)) {
+            await connection.rollback();
+            transactionStarted = false;
+            return res.status(400).json({
+                mensaje: 'La nueva contraseña debe ser diferente a la actual.'
+            });
+        }
+
+        const passwordHash = await bcrypt.hash(passwordNueva, 10);
+        await connection.execute(
+            'UPDATE usuarios SET password_hash = ? WHERE id_usuario = ?',
+            [passwordHash, req.usuario.id_usuario]
+        );
+        await connection.execute(
+            'DELETE FROM password_reset_tokens WHERE id_usuario = ?',
+            [req.usuario.id_usuario]
+        );
+        await connection.commit();
+        transactionStarted = false;
+
+        return res.status(200).json({
+            mensaje: 'La contraseña se actualizó correctamente.'
+        });
+    } catch (error) {
+        if (connection && transactionStarted) {
+            await connection.rollback();
+        }
+        console.error('Error al cambiar la contraseña:', error);
+        return res.status(500).json({
+            mensaje: 'No se pudo cambiar la contraseña.'
+        });
+    } finally {
+        if (connection) {
+            connection.release();
+        }
+    }
+});
+
+// ==========================================
 // RESTABLECER CONTRASEÑA
 // ==========================================
 
@@ -648,10 +865,14 @@ router.post('/restablecer', passwordResetLimiter, async (req, res) => {
     const token = typeof body.token === 'string' ? body.token.trim() : '';
     const password = typeof body.password === 'string' ? body.password : '';
 
-    if (!/^[a-f0-9]{64}$/i.test(token) || !password) {
+    if (!/^[a-f0-9]{64}$/i.test(token)) {
         return res.status(400).json({
             mensaje: 'El enlace de recuperación no es válido o expiró.'
         });
+    }
+
+    if (!isSecurePassword(password)) {
+        return res.status(400).json({ mensaje: passwordPolicyMessage });
     }
 
     const tokenHash = crypto.createHash('sha256').update(token).digest('hex');

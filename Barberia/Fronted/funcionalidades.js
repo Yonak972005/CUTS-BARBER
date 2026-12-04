@@ -7,6 +7,7 @@ const authButton = document.querySelector('.auth-button');
 const authDialog = document.querySelector('#auth-dialog');
 const authTitle = document.querySelector('#auth-title');
 const authMessage = document.querySelector('#auth-message');
+const appToast = document.querySelector('#app-toast');
 const loginForm = document.querySelector('#login-form');
 const registerForm = document.querySelector('#register-form');
 const recoveryForm = document.querySelector('#recovery-form');
@@ -21,9 +22,20 @@ const reactivateAccountButton = document.querySelector('#reactivate-account-butt
 const accountName = document.querySelector('#account-name');
 const accountEmail = document.querySelector('#account-email');
 const accountPhone = document.querySelector('#account-phone');
+const showContactSettingsButton = document.querySelector('#show-contact-settings');
+const cancelContactSettingsButton = document.querySelector('#cancel-contact-settings');
+const contactSettings = document.querySelector('#contact-settings');
+const showPasswordSettingsButton = document.querySelector('#show-password-settings');
+const cancelPasswordSettingsButton = document.querySelector('#cancel-password-settings');
+const passwordSettings = document.querySelector('#password-settings');
+const contactForm = document.querySelector('#contact-form');
+const changePasswordForm = document.querySelector('#change-password-form');
 const deleteAccountPassword = document.querySelector('#delete-account-password');
 const deleteAccountConfirmation = document.querySelector('#delete-account-confirmation');
 const deleteAccountButton = document.querySelector('#delete-account-button');
+const showDeleteAccountButton = document.querySelector('#show-delete-account');
+const cancelDeleteAccountButton = document.querySelector('#cancel-delete-account');
+const accountDangerZone = document.querySelector('#account-danger-zone');
 const initialButtonContent = authButton.innerHTML;
 
 let currentUser = null;
@@ -31,6 +43,20 @@ let publicEmployees = [];
 let availabilityRequestId = 0;
 let passwordResetToken = null;
 let accountReactivationToken = null;
+let appToastTimeoutId;
+
+const passwordPolicyMessage =
+    'La contraseña debe tener entre 8 y 72 caracteres e incluir mayúscula, minúscula, número y carácter especial.';
+
+function isSecurePassword(password) {
+    return typeof password === 'string' &&
+        Array.from(password).length >= 8 &&
+        new TextEncoder().encode(password).length <= 72 &&
+        /\p{Ll}/u.test(password) &&
+        /\p{Lu}/u.test(password) &&
+        /\p{N}/u.test(password) &&
+        /[^\p{L}\p{N}\s]/u.test(password);
+}
 
 function setMessage(message, state) {
     authMessage.textContent = message;
@@ -38,10 +64,33 @@ function setMessage(message, state) {
     authMessage.hidden = !message;
 }
 
+function showToast(message) {
+    window.clearTimeout(appToastTimeoutId);
+    appToast.textContent = message;
+    appToast.hidden = false;
+    appToastTimeoutId = window.setTimeout(() => {
+        appToast.hidden = true;
+    }, 4500);
+}
+
 function clearPasswordInputs() {
     authDialog.querySelectorAll('input[type="password"]').forEach((input) => {
         input.value = '';
     });
+}
+
+function hideDeleteAccountPanel() {
+    accountDangerZone.hidden = true;
+    showDeleteAccountButton.hidden = false;
+    deleteAccountPassword.value = '';
+    deleteAccountConfirmation.value = '';
+}
+
+function hideAccountSettings() {
+    contactSettings.hidden = true;
+    passwordSettings.hidden = true;
+    contactForm.reset();
+    changePasswordForm.reset();
 }
 
 function showLoginForm() {
@@ -108,6 +157,8 @@ function showReactivationForm(token) {
 
 function showAccount(user) {
     clearPasswordInputs();
+    hideAccountSettings();
+    hideDeleteAccountPanel();
     currentUser = user;
     accountReactivationToken = null;
     adminPanelButton.hidden = ![1, 2].includes(Number(user.id_rol));
@@ -230,6 +281,11 @@ async function loadPublicStaff() {
         publicEmployees = employees;
         const section = document.querySelector('#barberos');
         const grid = document.querySelector('#staff-grid');
+        const currency = new Intl.NumberFormat('es-CO', {
+            style: 'currency',
+            currency: 'COP',
+            maximumFractionDigits: 0
+        });
         const cards = employees.map((employee) => {
             const card = document.createElement('article');
             card.className = 'staff-card';
@@ -243,12 +299,58 @@ async function loadPublicStaff() {
             }
             const name = document.createElement('h3');
             name.textContent = employee.nombre;
-            card.append(name);
-            if (employee.servicios && employee.servicios.length) {
-                const services = document.createElement('p');
-                services.textContent = `Servicios: ${employee.servicios.join(', ')}`;
-                card.append(services);
+            const description = document.createElement('p');
+            description.className = 'staff-description';
+            description.textContent = employee.descripcion?.trim() ||
+                'Conoce los servicios disponibles y agenda tu cita.';
+
+            const servicesDropdown = document.createElement('details');
+            servicesDropdown.className = 'staff-services';
+            const summary = document.createElement('summary');
+            summary.textContent = 'Servicios';
+            servicesDropdown.append(summary);
+
+            const serviceList = document.createElement('ul');
+            serviceList.className = 'staff-service-list';
+            const services = Array.isArray(employee.servicios) ? employee.servicios : [];
+            if (!services.length) {
+                const emptyMessage = document.createElement('li');
+                emptyMessage.className = 'staff-service-empty';
+                emptyMessage.textContent = 'No hay servicios disponibles.';
+                serviceList.append(emptyMessage);
             }
+            services.forEach((service) => {
+                const row = document.createElement('li');
+                row.className = 'staff-service-row';
+
+                const serviceInfo = document.createElement('div');
+                serviceInfo.className = 'staff-service-info';
+                const serviceName = document.createElement('strong');
+                serviceName.className = 'staff-service-name';
+                serviceName.textContent = service.nombre;
+                const serviceMeta = document.createElement('span');
+                serviceMeta.className = 'staff-service-meta';
+                serviceMeta.textContent =
+                    `${currency.format(Number(service.precio))} · ${service.duracion_minutos} min`;
+                serviceInfo.append(serviceName, serviceMeta);
+
+                const bookButton = document.createElement('button');
+                bookButton.className = 'staff-book-button';
+                bookButton.type = 'button';
+                bookButton.textContent = 'Agendar';
+                bookButton.setAttribute(
+                    'aria-label',
+                    `Agendar ${service.nombre} con ${employee.nombre}`
+                );
+                bookButton.addEventListener('click', () => {
+                    startBooking(employee, service);
+                });
+
+                row.append(serviceInfo, bookButton);
+                serviceList.append(row);
+            });
+            servicesDropdown.append(serviceList);
+            card.append(name, description, servicesDropdown);
             return card;
         });
         grid.replaceChildren(...cards);
@@ -257,6 +359,26 @@ async function loadPublicStaff() {
     } catch (error) {
         console.error('No se pudieron cargar los barberos publicados:', error);
     }
+}
+
+function startBooking(employee, service) {
+    const serviceId = String(service.id_servicio);
+    bookingForm.elements.id_servicio.value = serviceId;
+    populateBookingBarbers();
+
+    const employeeSelect = bookingForm.elements.id_empleado;
+    employeeSelect.value = String(employee.id_empleado);
+    if (!employeeSelect.value) {
+        setBookingMessage('Este barbero no está disponible para ese servicio.', 'error');
+        return;
+    }
+
+    refreshBookingAvailability();
+    document.querySelector('#reservar').scrollIntoView({
+        behavior: 'smooth',
+        block: 'start'
+    });
+    bookingForm.elements.fecha.focus({ preventScroll: true });
 }
 
 function setBookingMessage(message, state) {
@@ -270,13 +392,16 @@ function updateBookingAccess() {
     const hint = document.querySelector('#booking-auth-hint');
     hint.textContent = isCustomer
         ? 'Elige un servicio, barbero y hora disponible para reservar. Los horarios se ofrecen cada 15 minutos.'
-        : 'Consulta los horarios cada 15 minutos; inicia sesión con una cuenta de cliente para reservar.';
-    const canSubmit = isCustomer &&
+        : !currentUser
+            ? 'Elige el servicio y horario; al reservar te pediremos iniciar sesión o crear una cuenta.'
+            : 'Solo las cuentas de cliente pueden reservar. Cierra sesión e inicia con una cuenta de cliente.';
+    const hasAppointmentDetails =
         Boolean(bookingForm.elements.id_servicio.value) &&
         Boolean(bookingForm.elements.id_empleado.value) &&
         Boolean(bookingForm.elements.fecha.value) &&
         Boolean(bookingForm.elements.hora.value);
-    bookingForm.querySelector('.booking-submit').disabled = !canSubmit;
+    bookingForm.querySelector('.booking-submit').disabled =
+        !hasAppointmentDetails || (Boolean(currentUser) && !isCustomer);
 }
 
 function populateBookingBarbers() {
@@ -388,8 +513,15 @@ bookingForm.addEventListener('change', (event) => {
 
 bookingForm.addEventListener('submit', async (event) => {
     event.preventDefault();
-    if (Number(currentUser?.id_rol) !== 4) {
-        setBookingMessage('Inicia sesión con una cuenta de cliente para reservar.', 'error');
+    if (!currentUser) {
+        showLoginForm();
+        setMessage('Inicia sesión o crea una cuenta para confirmar tu reserva.', 'info');
+        authDialog.showModal();
+        return;
+    }
+
+    if (Number(currentUser.id_rol) !== 4) {
+        setBookingMessage('Solo las cuentas de cliente pueden reservar.', 'error');
         return;
     }
 
@@ -473,6 +605,40 @@ async function sendAuthRequest(endpoint, payload) {
     return result;
 }
 
+async function submitAccountForm(form, endpoint, payload, onSuccess) {
+    const submitButton = form.querySelector('[type="submit"]');
+    submitButton.disabled = true;
+    setMessage('Guardando cambios…', 'info');
+
+    try {
+        const response = await fetch(`${AUTH_API_URL}/cuenta/${endpoint}`, {
+            method: 'PATCH',
+            headers: {
+                'Content-Type': 'application/json',
+                Authorization: `Bearer ${sessionStorage.getItem(AUTH_TOKEN_KEY)}`
+            },
+            body: JSON.stringify(payload)
+        });
+
+        let result;
+        try {
+            result = await response.json();
+        } catch {
+            throw new Error('El servidor devolvió una respuesta que no se pudo leer.');
+        }
+
+        if (!response.ok) {
+            throw new Error(result.mensaje || 'No se pudieron guardar los cambios.');
+        }
+
+        onSuccess(result);
+    } catch (error) {
+        setMessage(error instanceof Error ? error.message : 'No se pudieron guardar los cambios.', 'error');
+    } finally {
+        submitButton.disabled = false;
+    }
+}
+
 async function submitAuthForm(form, endpoint, payload, onSuccess) {
     const submitButton = form.querySelector('[type="submit"]');
     submitButton.disabled = true;
@@ -521,6 +687,76 @@ adminPanelButton.addEventListener('click', () => {
 
 barberPanelButton.addEventListener('click', () => {
     window.location.href = 'barbero.html';
+});
+
+showContactSettingsButton.addEventListener('click', () => {
+    hideDeleteAccountPanel();
+    hideAccountSettings();
+    contactForm.elements.email.value = currentUser.email || '';
+    contactForm.elements.telefono.value = currentUser.telefono || '';
+    contactSettings.hidden = false;
+});
+
+showPasswordSettingsButton.addEventListener('click', () => {
+    hideDeleteAccountPanel();
+    hideAccountSettings();
+    passwordSettings.hidden = false;
+});
+
+cancelContactSettingsButton.addEventListener('click', () => {
+    hideAccountSettings();
+    setMessage('', '');
+});
+
+cancelPasswordSettingsButton.addEventListener('click', () => {
+    hideAccountSettings();
+    setMessage('', '');
+});
+
+contactForm.addEventListener('submit', (event) => {
+    event.preventDefault();
+    const formData = new FormData(contactForm);
+    const payload = {
+        email: formData.get('email').trim(),
+        telefono: formData.get('telefono').trim(),
+        password_actual: formData.get('password_actual')
+    };
+
+    submitAccountForm(contactForm, 'contacto', payload, (result) => {
+        currentUser = { ...currentUser, ...result.usuario };
+        sessionStorage.setItem(AUTH_USER_KEY, JSON.stringify(currentUser));
+        accountEmail.textContent = currentUser.email;
+        accountPhone.textContent = currentUser.telefono;
+        contactForm.elements.email.value = currentUser.email;
+        contactForm.elements.telefono.value = currentUser.telefono;
+        contactForm.elements.password_actual.value = '';
+        setMessage(result.mensaje, 'success');
+    });
+});
+
+changePasswordForm.addEventListener('submit', (event) => {
+    event.preventDefault();
+    const formData = new FormData(changePasswordForm);
+    const passwordNueva = formData.get('password_nueva');
+
+    if (!isSecurePassword(passwordNueva)) {
+        setMessage(passwordPolicyMessage, 'error');
+        return;
+    }
+
+    if (passwordNueva !== formData.get('confirm-password')) {
+        setMessage('Las contraseñas nuevas no coinciden.', 'error');
+        return;
+    }
+
+    submitAccountForm(changePasswordForm, 'contrasena', {
+        password_actual: formData.get('password_actual'),
+        password_nueva: passwordNueva
+    }, (result) => {
+        hideAccountSettings();
+        authDialog.close();
+        showToast('Contraseña cambiada correctamente.');
+    });
 });
 document.querySelectorAll('[data-auth-mode]').forEach((button) => {
     button.addEventListener('click', () => {
@@ -613,11 +849,21 @@ registerForm.addEventListener('submit', (event) => {
         return;
     }
 
+    if (!isSecurePassword(payload.password)) {
+        setMessage(passwordPolicyMessage, 'error');
+        return;
+    }
+
     submitAuthForm(registerForm, 'registro', payload, (result) => {
-        loginForm.elements.identificador.value = payload.email;
+        if (!result.token || !result.usuario || !result.usuario.nombre) {
+            throw new Error('El servidor no devolvió los datos de sesión esperados.');
+        }
+
+        sessionStorage.setItem(AUTH_TOKEN_KEY, result.token);
+        sessionStorage.setItem(AUTH_USER_KEY, JSON.stringify(result.usuario));
         registerForm.reset();
-        showLoginForm();
-        setMessage(result.mensaje || 'Cuenta creada. Ahora puedes iniciar sesión.', 'success');
+        showAccount(result.usuario);
+        setMessage(result.mensaje || 'Cuenta creada. Ya puedes reservar tu cita.', 'success');
     });
 });
 
@@ -645,6 +891,11 @@ resetForm.addEventListener('submit', (event) => {
         return;
     }
 
+    if (!isSecurePassword(password)) {
+        setMessage(passwordPolicyMessage, 'error');
+        return;
+    }
+
     if (password !== confirmPassword) {
         setMessage('Las contraseñas no coinciden.', 'error');
         return;
@@ -663,12 +914,24 @@ resetForm.addEventListener('submit', (event) => {
 document.querySelector('#logout-button').addEventListener('click', () => {
     sessionStorage.removeItem(AUTH_TOKEN_KEY);
     sessionStorage.removeItem(AUTH_USER_KEY);
-    deleteAccountPassword.value = '';
-    deleteAccountConfirmation.value = '';
+    hideAccountSettings();
+    hideDeleteAccountPanel();
     currentUser = null;
     restoreAuthButton();
     showLoginForm();
     authDialog.close();
+});
+
+showDeleteAccountButton.addEventListener('click', () => {
+    hideAccountSettings();
+    accountDangerZone.hidden = false;
+    showDeleteAccountButton.hidden = true;
+    deleteAccountPassword.focus();
+});
+
+cancelDeleteAccountButton.addEventListener('click', () => {
+    hideDeleteAccountPanel();
+    setMessage('', '');
 });
 
 deleteAccountButton.addEventListener('click', async () => {
@@ -709,8 +972,7 @@ deleteAccountButton.addEventListener('click', async () => {
 
         sessionStorage.removeItem(AUTH_TOKEN_KEY);
         sessionStorage.removeItem(AUTH_USER_KEY);
-        deleteAccountPassword.value = '';
-        deleteAccountConfirmation.value = '';
+        hideDeleteAccountPanel();
         currentUser = null;
         restoreAuthButton();
         showLoginForm();
@@ -737,6 +999,7 @@ authDialog.addEventListener('click', (event) => {
     }
 });
 
+updateBookingAccess();
 restoreSession();
 loadPublicSiteContent();
 loadPublicServices();

@@ -28,6 +28,14 @@
     grid-template-columns: minmax(0, 1fr);
 }
 
+.barber-description-form {
+    grid-template-columns: minmax(0, 1fr);
+}
+
+.barber-description-form textarea {
+    min-height: 120px;
+}
+
 .barber-day-list {
     display: grid;
     gap: 10px;
