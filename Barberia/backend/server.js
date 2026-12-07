@@ -16,6 +16,10 @@ const autenticacionRoutes = require('./rutas/autenticacion');
 const administracionRoutes = require('./rutas/administracion');
 const contenidoRoutes = require('./rutas/contenido');
 const barberosRoutes = require('./rutas/barberos');
+const resenasRoutes = require('./rutas/resenas');
+const notificacionesRoutes = require('./rutas/notificaciones');
+const { startScheduledTasks } = require('./servicios/trabajosProgramados');
+const db = require('./config/db');
 const { autenticar } = require('./middleware/autenticacion');
 
 // Inicializar Express
@@ -65,6 +69,8 @@ app.use('/api/citas', citasRoutes);
 app.use('/api/auth', autenticacionRoutes);
 app.use('/api/admin', administracionRoutes);
 app.use('/api/barberos', barberosRoutes);
+app.use('/api/resenas', resenasRoutes);
+app.use('/api/notificaciones', notificacionesRoutes);
 app.use('/api/contenido', contenidoRoutes);
 
 app.use((error, req, res, next) => {
@@ -95,4 +101,5 @@ if (!Number.isInteger(PORT) || PORT < 1 || PORT > 65535) {
 
 app.listen(PORT, '0.0.0.0', () => {
     console.log(`Servidor escuchando en el puerto ${PORT}.`);
+    startScheduledTasks(db);
 });

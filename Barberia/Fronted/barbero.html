@@ -10,8 +10,8 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Oswald:wght@500;600;700&family=Signika:wght@300..700&display=swap">
-    <link rel="stylesheet" href="style_admin.css?v=barber-scheduling-1">
-    <link rel="stylesheet" href="style_barbero.css?v=barber-profile-1">
+    <link rel="stylesheet" href="style_admin.css?v=reviews-1">
+    <link rel="stylesheet" href="style_barbero.css?v=reviews-1">
 </head>
 <body class="admin-body">
     <div class="admin-layout">
@@ -33,6 +33,7 @@
             <nav class="admin-navigation" id="barber-navigation" aria-label="Panel del barbero">
                 <a href="#perfil">Mi descripción</a>
                 <a href="#horario">Mi horario</a>
+                <a href="#resenas">Mis calificaciones</a>
                 <a href="#citas">Mis citas</a>
             </nav>
             <a class="admin-back-link" href="index.html">Volver a la página</a>
@@ -90,6 +91,25 @@
                 </form>
             </section>
 
+            <section id="resenas">
+                <div class="admin-section-heading">
+                    <div>
+                        <p class="admin-eyebrow">OPINIONES DE CLIENTES</p>
+                        <h2>Mis calificaciones</h2>
+                    </div>
+                </div>
+                <div class="admin-stat-grid barber-review-stats">
+                    <article class="admin-stat-card"><span>Promedio</span><strong id="barber-review-average">—</strong></article>
+                    <article class="admin-stat-card"><span>Reseñas recibidas</span><strong id="barber-review-count">0</strong></article>
+                </div>
+                <div class="admin-panel-card admin-table-wrap">
+                    <table>
+                        <thead><tr><th>Cliente</th><th>Servicio</th><th>Fecha</th><th>Calificación</th><th>Comentario</th></tr></thead>
+                        <tbody id="barber-reviews"></tbody>
+                    </table>
+                </div>
+            </section>
+
             <section id="citas" class="barber-appointments-section">
                 <div class="admin-section-heading">
                     <div>
@@ -109,6 +129,6 @@
         </main>
     </div>
     <script src="api-config.js?v=production-config-1" defer></script>
-    <script src="barbero.js?v=production-config-1" defer></script>
+    <script src="barbero.js?v=reviews-1" defer></script>
 </body>
 </html>

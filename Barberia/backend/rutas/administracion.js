@@ -4,6 +4,8 @@ const db = require('../config/db');
 const bcrypt = require('bcryptjs');
 const { v2: cloudinary } = require('cloudinary');
 const { autenticar, autorizarRoles } = require('../middleware/autenticacion');
+const { finalizeCompletedAppointment } = require('../servicios/citas');
+const { createMailConfiguration } = require('../servicios/correo');
 const {
     AgendaValidationError,
     assertSlotAvailable,
@@ -299,7 +301,8 @@ router.get('/', async (req, res) => {
         );
         const [empleados] = await db.query(
             `SELECT e.id_empleado, e.nombre, e.activo, e.id_usuario, e.foto_url,
-                u.email AS correo_acceso
+                u.email AS correo_acceso, u.estado AS estado_cuenta,
+                u.suspendido_por_admin
             FROM empleados e
             LEFT JOIN usuarios u ON u.id_usuario = e.id_usuario
             ORDER BY e.id_empleado DESC`
@@ -326,6 +329,7 @@ router.get('/', async (req, res) => {
         const [usuarios] = await db.query(
             `SELECT u.id_usuario, u.nombre, u.telefono, u.email, u.estado,
                 u.suspendido_por_admin, u.created_at,
+                DATE_FORMAT(u.ultimo_corte_en, '%Y-%m-%dT%H:%i:%s-05:00') AS ultimo_corte,
                 u.id_rol, r.nombre AS rol
             FROM usuarios u
             INNER JOIN roles r ON r.id_rol = u.id_rol
@@ -622,23 +626,99 @@ router.patch('/empleados/:id/estado', async (req, res) => {
     }
 
     try {
-        const [result] = await db.execute(
+        const [employees] = await db.execute(
+            `SELECT e.id_empleado, e.id_usuario, u.estado, u.suspendido_por_admin
+            FROM empleados e
+            LEFT JOIN usuarios u ON u.id_usuario = e.id_usuario
+            WHERE e.id_empleado = ?`,
+            [id]
+        );
+        if (employees.length === 0) {
+            return res.status(404).json({ mensaje: 'El barbero no existe.' });
+        }
+        if (
+            activo &&
+            employees[0].id_usuario &&
+            (Number(employees[0].estado) !== 1 || Number(employees[0].suspendido_por_admin) === 1)
+        ) {
+            return res.status(409).json({
+                mensaje: 'Activa o desbloquea la cuenta del barbero antes de habilitar sus reservas.'
+            });
+        }
+        await db.execute(
             'UPDATE empleados SET activo = ? WHERE id_empleado = ?',
             [Number(Boolean(activo)), id]
         );
-        if (result.affectedRows === 0) {
-            const [existing] = await db.execute(
-                'SELECT id_empleado FROM empleados WHERE id_empleado = ?',
-                [id]
-            );
-            if (existing.length === 0) {
-                return res.status(404).json({ mensaje: 'El barbero no existe.' });
-            }
-        }
         res.json({ mensaje: 'Estado del barbero actualizado.' });
     } catch (error) {
         console.error('Error al cambiar el estado del barbero:', error);
         res.status(500).json({ mensaje: 'No se pudo cambiar el estado del barbero.' });
+    }
+});
+
+router.patch('/empleados/:id/bloqueo', async (req, res) => {
+    const id = validId(req.params.id);
+    const bloqueado = req.body?.bloqueado;
+    if (!id || ![0, 1, false, true].includes(bloqueado)) {
+        return res.status(400).json({ mensaje: 'El barbero o estado de bloqueo no son válidos.' });
+    }
+
+    let connection;
+    try {
+        connection = await db.getConnection();
+        await connection.beginTransaction();
+        const [employees] = await connection.execute(
+            'SELECT id_usuario FROM empleados WHERE id_empleado = ? FOR UPDATE',
+            [id]
+        );
+        if (employees.length === 0) {
+            await connection.rollback();
+            return res.status(404).json({ mensaje: 'El barbero no existe.' });
+        }
+        if (!employees[0].id_usuario) {
+            await connection.rollback();
+            return res.status(409).json({ mensaje: 'Este barbero no tiene una cuenta de acceso para bloquear.' });
+        }
+
+        const roleId = await barberRoleId(connection);
+        if (!roleId) {
+            await connection.rollback();
+            return res.status(500).json({ mensaje: 'No está configurado el rol BARBERO.' });
+        }
+        const [result] = await connection.execute(
+            `UPDATE usuarios
+            SET estado = ?, suspendido_por_admin = ?
+            WHERE id_usuario = ? AND id_rol = ?`,
+            [0, Number(Boolean(bloqueado)), employees[0].id_usuario, roleId]
+        );
+        if (result.affectedRows === 0) {
+            const [account] = await connection.execute(
+                'SELECT id_usuario FROM usuarios WHERE id_usuario = ? AND id_rol = ?',
+                [employees[0].id_usuario, roleId]
+            );
+            if (account.length === 0) {
+                await connection.rollback();
+                return res.status(409).json({ mensaje: 'La cuenta vinculada ya no tiene el rol BARBERO.' });
+            }
+        }
+        if (bloqueado) {
+            await connection.execute(
+                'UPDATE empleados SET activo = 0 WHERE id_empleado = ?',
+                [id]
+            );
+        }
+        await connection.commit();
+        res.json({ mensaje: bloqueado ? 'Cuenta del barbero bloqueada.' : 'Cuenta del barbero desbloqueada.' });
+    } catch (error) {
+        if (connection) {
+            await connection.rollback();
+        }
+        console.error('Error al bloquear o desbloquear la cuenta del barbero:', error);
+        res.status(500).json({ mensaje: 'No se pudo actualizar el bloqueo del barbero.' });
+    } finally {
+        if (connection) {
+            connection.release();
+        }
     }
 });
 
@@ -661,24 +741,36 @@ router.delete('/empleados/:id', async (req, res) => {
             await connection.rollback();
             return res.status(404).json({ mensaje: 'El barbero no existe.' });
         }
+        let roleId = null;
+        if (employees[0].id_usuario) {
+            roleId = await barberRoleId(connection);
+            if (!roleId) {
+                await connection.rollback();
+                return res.status(500).json({ mensaje: 'No está configurado el rol BARBERO.' });
+            }
+            const [account] = await connection.execute(
+                'SELECT id_usuario FROM usuarios WHERE id_usuario = ? AND id_rol = ? FOR UPDATE',
+                [employees[0].id_usuario, roleId]
+            );
+            if (account.length === 0) {
+                await connection.rollback();
+                return res.status(409).json({ mensaje: 'La cuenta vinculada ya no tiene el rol BARBERO.' });
+            }
+        }
 
         const [appointments] = await connection.execute(
-            'SELECT id_cita FROM citas WHERE id_empleado = ? LIMIT 1 FOR UPDATE',
-            [id]
+            `SELECT id_cita FROM citas
+            WHERE id_empleado = ? OR id_usuario = ?
+            LIMIT 1 FOR UPDATE`,
+            [id, employees[0].id_usuario || 0]
         );
         if (appointments.length > 0) {
             await connection.rollback();
             return res.status(409).json({
-                mensaje: 'No se puede eliminar un barbero con citas registradas. Archívalo para conservar el historial.'
+                mensaje: 'No se puede eliminar un barbero con citas registradas. Desactívalo para conservar el historial.'
             });
         }
 
-        if (employees[0].id_usuario) {
-            await connection.execute(
-                'UPDATE usuarios SET estado = 0, suspendido_por_admin = 1 WHERE id_usuario = ?',
-                [employees[0].id_usuario]
-            );
-        }
         await connection.execute(
             'DELETE FROM empleado_servicios WHERE id_empleado = ?',
             [id]
@@ -687,6 +779,12 @@ router.delete('/empleados/:id', async (req, res) => {
             'DELETE FROM empleados WHERE id_empleado = ?',
             [id]
         );
+        if (employees[0].id_usuario) {
+            await connection.execute(
+                'DELETE FROM usuarios WHERE id_usuario = ? AND id_rol = ?',
+                [employees[0].id_usuario, roleId]
+            );
+        }
         await connection.commit();
         let photoCleanupFailed = false;
         if (employees[0].foto_public_id) {
@@ -805,31 +903,141 @@ router.put('/usuarios/:id', async (req, res) => {
 router.patch('/usuarios/:id/estado', async (req, res) => {
     const id = validId(req.params.id);
     const estado = req.body?.estado;
-    if (!id || ![0, 1, false, true].includes(estado)) {
+    const suspendidoPorAdmin = req.body?.suspendido_por_admin === undefined
+        ? !estado
+        : req.body.suspendido_por_admin;
+    const motivo = req.body?.motivo === undefined ? 'OTRO' : req.body.motivo;
+    if (
+        !id ||
+        ![0, 1, false, true].includes(estado) ||
+        ![0, 1, false, true].includes(suspendidoPorAdmin) ||
+        (estado && suspendidoPorAdmin) ||
+        !['OTRO', 'INACTIVIDAD'].includes(motivo) ||
+        (motivo === 'INACTIVIDAD' && estado)
+    ) {
         return res.status(400).json({ mensaje: 'El cliente o estado no son válidos.' });
     }
 
+    let connection;
     try {
         const roleId = await customerRoleId();
-        const [result] = await db.execute(
+        if (!roleId) {
+            return res.status(500).json({ mensaje: 'No está configurado el rol de cliente.' });
+        }
+        connection = await db.getConnection();
+        await connection.beginTransaction();
+        const [customers] = await connection.execute(
+            `SELECT id_usuario, nombre, email, estado, suspendido_por_admin
+            FROM usuarios
+            WHERE id_usuario = ? AND id_rol = ? FOR UPDATE`,
+            [id, roleId]
+        );
+        if (!customers.length) {
+            await connection.rollback();
+            return res.status(404).json({ mensaje: 'El cliente no existe.' });
+        }
+        const customer = customers[0];
+        await connection.execute(
             `UPDATE usuarios
             SET estado = ?, suspendido_por_admin = ?
             WHERE id_usuario = ? AND id_rol = ?`,
-            [Number(Boolean(estado)), Number(!estado), id, roleId]
+            [Number(Boolean(estado)), Number(Boolean(suspendidoPorAdmin)), id, roleId]
         );
-        if (result.affectedRows === 0) {
-            const [existing] = await db.execute(
-                'SELECT id_usuario FROM usuarios WHERE id_usuario = ? AND id_rol = ?',
-                [id, roleId]
-            );
-            if (existing.length === 0) {
-                return res.status(404).json({ mensaje: 'El cliente no existe.' });
+        await connection.commit();
+        connection.release();
+        connection = null;
+
+        let mensaje = 'Estado del cliente actualizado.';
+        const statusChanged = Number(customer.estado) !== Number(Boolean(estado)) ||
+            Number(customer.suspendido_por_admin) !== Number(Boolean(suspendidoPorAdmin));
+        if (motivo === 'INACTIVIDAD' && statusChanged && !Number(Boolean(estado))) {
+            if (!customer.email) {
+                mensaje += ' No se envió el correo porque el cliente no tiene un correo registrado.';
+            } else {
+                try {
+                    const mailConfiguration = createMailConfiguration();
+                    const accountStatus = suspendidoPorAdmin ? 'bloqueada' : 'desactivada';
+                    await mailConfiguration.transporter.sendMail({
+                        from: mailConfiguration.from,
+                        to: customer.email,
+                        subject: `Tu cuenta fue ${accountStatus} | Cuts Barber`,
+                        text: [
+                            `Hola ${customer.nombre},`,
+                            '',
+                            `Te informamos que tu cuenta de Cuts Barber fue ${accountStatus} por inactividad.`,
+                            'Si consideras que esto es un error, comunícate con Cuts Barber para solicitar ayuda.'
+                        ].join('\n')
+                    });
+                } catch (error) {
+                    console.error('Error al notificar por correo la inactividad del cliente:', error);
+                    mensaje += ' La cuenta se actualizó, pero no se pudo enviar el correo.';
+                }
             }
         }
-        res.json({ mensaje: 'Estado del cliente actualizado.' });
+        res.json({ mensaje });
     } catch (error) {
+        if (connection) {
+            await connection.rollback();
+        }
         console.error('Error al cambiar el estado del cliente:', error);
         res.status(500).json({ mensaje: 'No se pudo cambiar el estado del cliente.' });
+    } finally {
+        if (connection) {
+            connection.release();
+        }
+    }
+});
+
+router.delete('/usuarios/:id', async (req, res) => {
+    const id = validId(req.params.id);
+    if (!id) {
+        return res.status(400).json({ mensaje: 'El identificador del cliente no es válido.' });
+    }
+
+    let connection;
+    try {
+        connection = await db.getConnection();
+        await connection.beginTransaction();
+        const roleId = await customerRoleId();
+        if (!roleId) {
+            await connection.rollback();
+            return res.status(500).json({ mensaje: 'No está configurado el rol de cliente.' });
+        }
+        const [customers] = await connection.execute(
+            'SELECT id_usuario FROM usuarios WHERE id_usuario = ? AND id_rol = ? FOR UPDATE',
+            [id, roleId]
+        );
+        if (customers.length === 0) {
+            await connection.rollback();
+            return res.status(404).json({ mensaje: 'El cliente no existe.' });
+        }
+        const [appointments] = await connection.execute(
+            'SELECT id_cita FROM citas WHERE id_usuario = ? LIMIT 1 FOR UPDATE',
+            [id]
+        );
+        if (appointments.length > 0) {
+            await connection.rollback();
+            return res.status(409).json({
+                mensaje: 'No se puede eliminar un cliente con citas registradas. Desactívalo o bloquéalo para conservar su historial.'
+            });
+        }
+
+        await connection.execute(
+            'DELETE FROM usuarios WHERE id_usuario = ? AND id_rol = ?',
+            [id, roleId]
+        );
+        await connection.commit();
+        res.json({ mensaje: 'Cliente eliminado.' });
+    } catch (error) {
+        if (connection) {
+            await connection.rollback();
+        }
+        console.error('Error al eliminar el cliente:', error);
+        res.status(500).json({ mensaje: 'No se pudo eliminar el cliente.' });
+    } finally {
+        if (connection) {
+            connection.release();
+        }
     }
 });
 
@@ -879,8 +1087,16 @@ router.post('/citas', async (req, res) => {
                 values.estado
             ]
         );
+        if (values.estado === 'COMPLETADA') {
+            await finalizeCompletedAppointment(connection, result.insertId);
+        }
         await connection.commit();
-        res.status(201).json({ id: result.insertId, mensaje: 'Cita creada.' });
+        res.status(201).json({
+            id: result.insertId,
+            mensaje: values.estado === 'COMPLETADA'
+                ? 'Cita completada, retirada de la agenda y disponible para calificación.'
+                : 'Cita creada.'
+        });
     } catch (error) {
         if (connection) {
             await connection.rollback();
@@ -909,7 +1125,7 @@ router.put('/citas/:id', async (req, res) => {
         connection = await db.getConnection();
         await connection.beginTransaction();
         const [existing] = await connection.execute(
-            'SELECT id_cita, duracion_minutos FROM citas WHERE id_cita = ? FOR UPDATE',
+            'SELECT id_cita, duracion_minutos, estado FROM citas WHERE id_cita = ? FOR UPDATE',
             [id]
         );
         if (existing.length === 0) {
@@ -957,8 +1173,15 @@ router.put('/citas/:id', async (req, res) => {
                 id
             ]
         );
+        if (values.estado === 'COMPLETADA') {
+            await finalizeCompletedAppointment(connection, id);
+        }
         await connection.commit();
-        res.json({ mensaje: 'Cita actualizada.' });
+        res.json({
+            mensaje: values.estado === 'COMPLETADA'
+                ? 'Cita completada, retirada de la agenda y disponible para calificación.'
+                : 'Cita actualizada.'
+        });
     } catch (error) {
         if (connection) {
             await connection.rollback();

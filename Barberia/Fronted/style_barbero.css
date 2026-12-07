@@ -73,6 +73,10 @@
     margin-top: 32px;
 }
 
+.barber-review-stats {
+    margin-bottom: 20px;
+}
+
 @media (max-width: 620px) {
     .barber-day-row {
         grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);

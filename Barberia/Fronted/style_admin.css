@@ -230,6 +230,17 @@ button {
     margin-bottom: 24px;
 }
 
+.admin-review-stats,
+.barber-review-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    max-width: 520px;
+}
+
+.review-stars {
+    color: #80602d;
+    white-space: nowrap;
+}
+
 .admin-stat-card,
 .admin-panel-card,
 .admin-editor {
@@ -430,6 +441,11 @@ tbody tr:last-child td {
 
 .admin-action-button:hover {
     background: #e3d7c0;
+}
+
+.admin-action-button:disabled {
+    cursor: not-allowed;
+    opacity: 0.55;
 }
 
 .admin-action-button.danger {

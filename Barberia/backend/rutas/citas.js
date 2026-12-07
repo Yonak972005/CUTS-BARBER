@@ -81,6 +81,32 @@ router.get('/', async (req, res) => {
     }
 });
 
+router.get('/recordatorios', async (req, res) => {
+    if (req.usuario.rol !== 'CLIENTE') {
+        return res.status(403).json({ mensaje: 'Solo los clientes pueden consultar recordatorios.' });
+    }
+
+    try {
+        const [appointments] = await db.execute(
+            `SELECT c.id_cita, s.nombre AS servicio,
+                DATE_FORMAT(c.fecha_hora, '%Y-%m-%dT%H:%i:%s-05:00') AS fecha_hora
+            FROM citas c
+            INNER JOIN servicios s ON s.id_servicio = c.id_servicio
+            WHERE c.id_usuario = ?
+                AND c.estado IN ('PENDIENTE', 'CONFIRMADA')
+                AND c.fecha_hora BETWEEN
+                    DATE_ADD(DATE_SUB(UTC_TIMESTAMP(), INTERVAL 5 HOUR), INTERVAL 177 MINUTE)
+                    AND DATE_ADD(DATE_SUB(UTC_TIMESTAMP(), INTERVAL 5 HOUR), INTERVAL 180 MINUTE)
+            ORDER BY c.fecha_hora`,
+            [req.usuario.id_usuario]
+        );
+        res.json(appointments);
+    } catch (error) {
+        console.error('Error al consultar recordatorios de citas:', error);
+        res.status(500).json({ mensaje: 'No se pudieron consultar los recordatorios.' });
+    }
+});
+
 router.post('/', async (req, res) => {
     if (req.usuario.rol !== 'CLIENTE') {
         return res.status(403).json({ mensaje: 'Solo los clientes pueden reservar una cita.' });

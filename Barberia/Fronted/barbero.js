@@ -30,7 +30,10 @@ function setMessage(text, state) {
 async function barberRequest(path, options) {
     let response;
     try {
-        response = await fetch(`${BARBER_API_URL}${path}`, {
+        const requestUrl = path.startsWith('/resenas')
+            ? `${API_BASE_URL}${path}`
+            : `${BARBER_API_URL}${path}`;
+        response = await fetch(requestUrl, {
             ...options,
             headers: {
                 Authorization: `Bearer ${barberToken}`,
@@ -175,6 +178,46 @@ function renderAppointments(appointments) {
     });
 }
 
+function renderReviews(data) {
+    const averageValue = data.resumen?.promedio;
+    const average = averageValue === null || averageValue === undefined
+        ? Number.NaN
+        : Number(averageValue);
+    document.querySelector('#barber-review-average').textContent =
+        Number.isFinite(average) ? `${average.toFixed(2)} / 5` : '—';
+    document.querySelector('#barber-review-count').textContent =
+        Number(data.resumen?.cantidad || 0);
+
+    renderBarberReviewsTable(document.querySelector('#barber-reviews'), data.resenas);
+}
+
+function renderBarberReviewsTable(body, reviews) {
+    body.replaceChildren();
+    if (!reviews.length) {
+        const row = document.createElement('tr');
+        const cell = document.createElement('td');
+        cell.colSpan = 5;
+        cell.textContent = 'Todavía no tienes calificaciones.';
+        row.append(cell);
+        body.append(row);
+        return;
+    }
+
+    reviews.forEach((review) => {
+        const row = document.createElement('tr');
+        addCell(row, review.cliente_nombre);
+        addCell(row, review.servicio_nombre);
+        addCell(row, formatAppointmentDate(review.fecha_corte));
+        const stars = addCell(
+            row,
+            `${'★'.repeat(Number(review.calificacion))}${'☆'.repeat(5 - Number(review.calificacion))} (${review.calificacion}/5)`
+        );
+        stars.className = 'review-stars';
+        addCell(row, review.comentario || 'Sin comentario');
+        body.append(row);
+    });
+}
+
 async function changeAppointmentState(id, state) {
     if (state === 'CANCELADA' && !window.confirm('¿Cancelar esta cita?')) {
         return;
@@ -192,9 +235,10 @@ async function changeAppointmentState(id, state) {
 }
 
 async function loadBarberData() {
-    const [profile, appointments] = await Promise.all([
+    const [profile, appointments, reviews] = await Promise.all([
         barberRequest('/me'),
-        barberRequest('/citas')
+        barberRequest('/citas'),
+        barberRequest('/resenas/barbero')
     ]);
     document.querySelector('#barber-name').textContent = profile.nombre;
     document.querySelector('#barber-account-name').textContent = getStoredUser()?.nombre || '';
@@ -207,6 +251,7 @@ async function loadBarberData() {
     }
     buildScheduleRows(profile.horarios || []);
     renderAppointments(appointments);
+    renderReviews(reviews);
 }
 
 descriptionForm.addEventListener('submit', async (event) => {

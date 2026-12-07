@@ -10,7 +10,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Oswald:wght@500;600;700&family=Signika:wght@300..700&display=swap">
-    <link rel="stylesheet" href="style_admin.css?v=barber-scheduling-1">
+    <link rel="stylesheet" href="style_admin.css?v=reviews-1">
 </head>
 <body class="admin-body">
     <div class="admin-layout">
@@ -35,6 +35,7 @@
                 <button type="button" data-admin-view="servicios">Servicios</button>
                 <button type="button" data-admin-view="empleados">Barberos</button>
                 <button type="button" data-admin-view="usuarios">Clientes</button>
+                <button type="button" data-admin-view="resenas">Calificaciones</button>
                 <button type="button" data-admin-view="contenido">Contenido web</button>
             </nav>
             <a class="admin-back-link" href="index.html">Volver a la página</a>
@@ -178,8 +179,24 @@
                 </form>
                 <div class="admin-panel-card admin-table-wrap">
                     <table>
-                        <thead><tr><th>Nombre</th><th>Correo</th><th>Teléfono</th><th>Estado</th><th>Acciones</th></tr></thead>
+                        <thead><tr><th>Nombre</th><th>Correo</th><th>Teléfono</th><th>Último corte</th><th>Estado</th><th>Acciones</th></tr></thead>
                         <tbody id="customers-table"></tbody>
+                    </table>
+                </div>
+            </section>
+
+            <section class="admin-view" data-admin-panel="resenas" hidden>
+                <div class="admin-section-heading">
+                    <div><p class="admin-eyebrow">OPINIONES DE CLIENTES</p><h2>Calificaciones</h2></div>
+                </div>
+                <div class="admin-stat-grid admin-review-stats">
+                    <article class="admin-stat-card"><span>Calificación promedio</span><strong id="review-average">—</strong></article>
+                    <article class="admin-stat-card"><span>Reseñas recibidas</span><strong id="review-count">0</strong></article>
+                </div>
+                <div class="admin-panel-card admin-table-wrap">
+                    <table>
+                        <thead><tr><th>Cliente</th><th>Barbero</th><th>Servicio</th><th>Fecha</th><th>Calificación</th><th>Comentario</th><th>Acciones</th></tr></thead>
+                        <tbody id="reviews-table"></tbody>
                     </table>
                 </div>
             </section>
@@ -212,6 +229,6 @@
         </main>
     </div>
     <script src="api-config.js?v=production-config-1" defer></script>
-    <script src="admin.js?v=production-config-1" defer></script>
+    <script src="admin.js?v=reviews-delete-1" defer></script>
 </body>
 </html>

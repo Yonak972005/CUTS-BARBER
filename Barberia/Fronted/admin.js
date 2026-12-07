@@ -61,6 +61,10 @@ function makeAction(label, action, options) {
     button.type = 'button';
     button.className = `admin-action-button${options?.danger ? ' danger' : ''}`;
     button.textContent = label;
+    button.disabled = Boolean(options?.disabled);
+    if (options?.title) {
+        button.title = options.title;
+    }
     button.addEventListener('click', action);
     return button;
 }
@@ -231,14 +235,33 @@ function renderEmployees() {
             makeCell(row, employee.correo_acceso || 'Sin cuenta');
             makeCell(row, employee.servicios.length ? employee.servicios.join(', ') : 'Sin servicios asignados');
             const state = document.createElement('td');
-            state.append(makeStatus(Number(employee.activo) ? 'Activo' : 'Archivado', Number(employee.activo) === 1));
+            const active = Number(employee.activo) === 1;
+            const blocked = Number(employee.suspendido_por_admin) === 1;
+            const accountDisabled = employee.id_usuario && Number(employee.estado_cuenta) !== 1;
+            const stateLabel = blocked
+                ? 'Bloqueado'
+                : !active ? 'Desactivado' : accountDisabled ? 'Cuenta desactivada' : 'Activo';
+            state.append(makeStatus(stateLabel, active && !blocked && !accountDisabled));
             row.append(state);
             makeActionsCell(row, [
                 makeAction('Editar', () => editEmployee(employee)),
                 makeAction(
-                    Number(employee.activo) ? 'Archivar' : 'Activar',
-                    () => setRecordState('empleados', employee.id_empleado, 'activo', !Number(employee.activo)),
-                    { danger: Number(employee.activo) === 1 }
+                    active ? 'Desactivar' : 'Activar',
+                    () => setRecordState('empleados', employee.id_empleado, 'activo', !active),
+                    {
+                        danger: active,
+                        disabled: !active && blocked,
+                        title: !active && blocked ? 'Primero desbloquea la cuenta del barbero.' : ''
+                    }
+                ),
+                makeAction(
+                    blocked ? 'Desbloquear' : 'Bloquear',
+                    () => setEmployeeBlocked(employee, !blocked),
+                    {
+                        danger: !blocked,
+                        disabled: !employee.id_usuario,
+                        title: employee.id_usuario ? '' : 'Este barbero no tiene una cuenta de acceso.'
+                    }
                 ),
                 makeAction('Eliminar', () => deleteEmployee(employee), { danger: true })
             ]);
@@ -256,21 +279,32 @@ function renderCustomers() {
             makeCell(row, customer.nombre);
             makeCell(row, customer.email);
             makeCell(row, customer.telefono);
+            makeCell(row, customer.ultimo_corte ? formatDate(customer.ultimo_corte) : 'Sin cortes registrados');
             const active = Number(customer.estado) === 1;
             const suspendedByAdmin = Number(customer.suspendido_por_admin) === 1;
             const state = document.createElement('td');
             const stateLabel = active
                 ? 'Activo'
-                : suspendedByAdmin ? 'Suspendido por administrador' : 'Desactivado';
+                : suspendedByAdmin ? 'Bloqueado' : 'Desactivado';
             state.append(makeStatus(stateLabel, active));
             row.append(state);
             makeActionsCell(row, [
                 makeAction('Editar', () => editCustomer(customer)),
                 makeAction(
-                    active ? 'Desactivar' : suspendedByAdmin ? 'Autorizar reactivación' : 'Activar',
-                    () => setRecordState('usuarios', customer.id_usuario, 'estado', !active),
-                    { danger: active }
-                )
+                    active ? 'Desactivar' : 'Activar',
+                    () => setCustomerStatus(customer, active ? 0 : 1, 0),
+                    {
+                        danger: active,
+                        disabled: suspendedByAdmin,
+                        title: suspendedByAdmin ? 'Primero desbloquea esta cuenta.' : ''
+                    }
+                ),
+                makeAction(
+                    suspendedByAdmin ? 'Desbloquear' : 'Bloquear',
+                    () => setCustomerStatus(customer, 0, suspendedByAdmin ? 0 : 1),
+                    { danger: !suspendedByAdmin }
+                ),
+                makeAction('Eliminar', () => deleteCustomer(customer), { danger: true })
             ]);
         }
     );
@@ -285,6 +319,56 @@ function renderDashboard() {
         adminData.usuarios.filter((user) => user.rol === 'CLIENTE' && Number(user.estado) === 1).length;
     document.querySelector('#stat-appointments').textContent =
         adminData.citas.filter((appointment) => appointment.estado === 'PENDIENTE').length;
+}
+
+function renderReviews(data) {
+    const averageValue = data.resumen?.promedio;
+    const average = averageValue === null || averageValue === undefined
+        ? Number.NaN
+        : Number(averageValue);
+    document.querySelector('#review-average').textContent =
+        Number.isFinite(average) ? `${average.toFixed(2)} / 5` : '—';
+    document.querySelector('#review-count').textContent =
+        Number(data.resumen?.cantidad || 0);
+
+    fillTable(
+        document.querySelector('#reviews-table'),
+        data.resenas,
+        'Todavía no hay calificaciones.',
+        (row, review) => {
+            makeCell(row, review.cliente_nombre);
+            makeCell(row, review.barbero_nombre);
+            makeCell(row, review.servicio_nombre);
+            makeCell(row, formatDate(review.fecha_corte));
+            const stars = makeCell(
+                row,
+                `${'★'.repeat(Number(review.calificacion))}${'☆'.repeat(5 - Number(review.calificacion))} (${review.calificacion}/5)`
+            );
+            stars.className = 'review-stars';
+            makeCell(row, review.comentario || 'Sin comentario');
+            makeActionsCell(row, [
+                makeAction('Eliminar', () => deleteReview(review), { danger: true })
+            ]);
+        }
+    );
+}
+
+async function deleteReview(review) {
+    if (!window.confirm(`¿Eliminar permanentemente la reseña de ${review.cliente_nombre}? Esta acción no se puede deshacer.`)) {
+        return;
+    }
+
+    try {
+        const result = await adminRequest(`/resenas/${review.id_resena}`, { method: 'DELETE' });
+        setAdminMessage(result.mensaje, 'success');
+        try {
+            renderReviews(await adminRequest('/resenas/admin'));
+        } catch (error) {
+            setAdminMessage(`${result.mensaje} La lista no se pudo actualizar: ${error.message}`, 'error');
+        }
+    } catch (error) {
+        setAdminMessage(error.message, 'error');
+    }
 }
 
 function populateAppointmentOptions() {
@@ -512,22 +596,85 @@ async function uploadEmployeePhoto(employeeId, image) {
 }
 
 async function setRecordState(resource, id, field, value) {
-    const label = resource === 'usuarios' ? 'cliente' : resource === 'servicios' ? 'servicio' : 'barbero';
-    const action = value ? 'activar' : 'archivar/desactivar';
+    const label = resource === 'servicios' ? 'servicio' : 'barbero';
+    const action = value ? 'activar' : resource === 'servicios' ? 'archivar' : 'desactivar';
     if (!window.confirm(`¿Confirmas ${action} este ${label}?`)) {
         return;
     }
 
     try {
-        const path = resource === 'usuarios'
-            ? `/admin/usuarios/${id}/estado`
-            : `/admin/${resource}/${id}/estado`;
-        await adminRequest(path, {
+        await adminRequest(`/admin/${resource}/${id}/estado`, {
             method: 'PATCH',
             body: JSON.stringify({ [field]: value })
         });
         await loadAdminData();
         setAdminMessage('Estado actualizado correctamente.', 'success');
+    } catch (error) {
+        setAdminMessage(error.message, 'error');
+    }
+}
+
+async function setCustomerStatus(customer, estado, suspendidoPorAdmin) {
+    const action = suspendidoPorAdmin
+        ? 'bloquear'
+        : estado ? 'activar' : 'desactivar';
+    if (!window.confirm(`¿Confirmas ${action} al cliente ${customer.nombre}?`)) {
+        return;
+    }
+    const enteringInactiveState = !estado && (
+        Number(customer.estado) === 1 ||
+        (Number(suspendidoPorAdmin) === 1 &&
+            Number(customer.suspendido_por_admin) !== 1)
+    );
+    const motivo = enteringInactiveState && window.confirm(
+        '¿La medida es por inactividad? Si aceptas, se enviará un aviso al correo del cliente; si no, se aplicará sin enviar correo.'
+    ) ? 'INACTIVIDAD' : 'OTRO';
+
+    try {
+        const result = await adminRequest(`/admin/usuarios/${customer.id_usuario}/estado`, {
+            method: 'PATCH',
+            body: JSON.stringify({
+                estado,
+                suspendido_por_admin: suspendidoPorAdmin,
+                motivo
+            })
+        });
+        await loadAdminData();
+        setAdminMessage(result.mensaje, 'success');
+    } catch (error) {
+        setAdminMessage(error.message, 'error');
+    }
+}
+
+async function setEmployeeBlocked(employee, bloqueado) {
+    const action = bloqueado ? 'bloquear' : 'desbloquear';
+    if (!window.confirm(`¿Confirmas ${action} la cuenta de ${employee.nombre}?`)) {
+        return;
+    }
+
+    try {
+        await adminRequest(`/admin/empleados/${employee.id_empleado}/bloqueo`, {
+            method: 'PATCH',
+            body: JSON.stringify({ bloqueado })
+        });
+        await loadAdminData();
+        setAdminMessage('Estado de la cuenta del barbero actualizado correctamente.', 'success');
+    } catch (error) {
+        setAdminMessage(error.message, 'error');
+    }
+}
+
+async function deleteCustomer(customer) {
+    if (!window.confirm(`¿Eliminar permanentemente al cliente ${customer.nombre}? Solo se puede eliminar si no tiene citas registradas.`)) {
+        return;
+    }
+
+    try {
+        const result = await adminRequest(`/admin/usuarios/${customer.id_usuario}`, {
+            method: 'DELETE'
+        });
+        await loadAdminData();
+        setAdminMessage(result.mensaje, 'success');
     } catch (error) {
         setAdminMessage(error.message, 'error');
     }
@@ -588,6 +735,12 @@ document.querySelectorAll('[data-admin-view]').forEach((button) => {
                         form.elements[key].value = value;
                     }
                 });
+            } catch (error) {
+                setAdminMessage(error.message, 'error');
+            }
+        } else if (selectedView === 'resenas') {
+            try {
+                renderReviews(await adminRequest('/resenas/admin'));
             } catch (error) {
                 setAdminMessage(error.message, 'error');
             }

@@ -2,6 +2,7 @@ const express = require('express');
 const router = express.Router();
 const db = require('../config/db');
 const { autenticar, autorizarRoles } = require('../middleware/autenticacion');
+const { finalizeCompletedAppointment } = require('../servicios/citas');
 
 router.use(autenticar, autorizarRoles('BARBERO'));
 
@@ -186,16 +187,20 @@ router.patch('/citas/:id/estado', async (req, res) => {
         return res.status(400).json({ mensaje: 'La cita o el estado no son válidos.' });
     }
 
+    let connection;
     try {
         const employee = await findActiveEmployee(req.usuario.id_usuario, db);
         if (!employee) {
             return res.status(404).json({ mensaje: 'No hay un perfil activo asociado a esta cuenta.' });
         }
-        const [existing] = await db.execute(
-            'SELECT estado FROM citas WHERE id_cita = ? AND id_empleado = ?',
+        connection = await db.getConnection();
+        await connection.beginTransaction();
+        const [existing] = await connection.execute(
+            'SELECT estado FROM citas WHERE id_cita = ? AND id_empleado = ? FOR UPDATE',
             [appointmentId, employee.id_empleado]
         );
         if (!existing.length) {
+            await connection.rollback();
             return res.status(404).json({ mensaje: 'La cita no existe en tu agenda.' });
         }
         const allowedTransitions = {
@@ -203,24 +208,41 @@ router.patch('/citas/:id/estado', async (req, res) => {
             CONFIRMADA: ['COMPLETADA', 'CANCELADA']
         };
         if (!allowedTransitions[existing[0].estado]?.includes(state)) {
+            await connection.rollback();
             return res.status(409).json({
                 mensaje: 'No se puede cambiar la cita desde su estado actual.'
             });
         }
-        const [result] = await db.execute(
+        const [result] = await connection.execute(
             `UPDATE citas SET estado = ?
             WHERE id_cita = ? AND id_empleado = ? AND estado = ?`,
             [state, appointmentId, employee.id_empleado, existing[0].estado]
         );
         if (result.affectedRows === 0) {
+            await connection.rollback();
             return res.status(409).json({
                 mensaje: 'La cita cambió mientras se actualizaba. Recarga la agenda e inténtalo de nuevo.'
             });
         }
-        res.json({ mensaje: 'Estado de la cita actualizado.' });
+        if (state === 'COMPLETADA') {
+            await finalizeCompletedAppointment(connection, appointmentId);
+        }
+        await connection.commit();
+        res.json({
+            mensaje: state === 'COMPLETADA'
+                ? 'Cita completada y retirada de la agenda. El cliente podrá calificar el servicio.'
+                : 'Estado de la cita actualizado.'
+        });
     } catch (error) {
+        if (connection) {
+            await connection.rollback();
+        }
         console.error('Error al cambiar el estado de la cita del barbero:', error);
         res.status(500).json({ mensaje: 'No se pudo actualizar la cita.' });
+    } finally {
+        if (connection) {
+            connection.release();
+        }
     }
 });
 

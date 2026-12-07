@@ -17,6 +17,10 @@
 6. Configura `FRONTEND_ORIGINS` con el origen exacto de Vercel (por ejemplo, `https://tu-dominio.vercel.app`, sin ruta) y `FRONTEND_URL` con la URL pública usada para los enlaces de recuperación.
 7. Configura las credenciales de Cloudinary (`CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY` y `CLOUDINARY_API_SECRET`) para conservar las fotos al redeplegar.
 8. Ejecuta las migraciones SQL de `Barberia/backend/migrations` en orden en la base de TiDB antes de usar la API.
+9. Ejecuta `010_web_push.sql` después de la migración anterior. Las migraciones 009 y 010 agregan reseñas, el último corte, recordatorios y suscripciones push.
+10. Genera claves VAPID con `npx web-push generate-vapid-keys` desde `Barberia/backend`. Guarda las dos claves en `VAPID_PUBLIC_KEY` y `VAPID_PRIVATE_KEY` en Render y en el entorno local; define `VAPID_SUBJECT` como un correo `mailto:` o URL HTTPS. No publiques la clave privada.
+11. Los recordatorios requieren SMTP configurado y un backend activo. Los avisos push requieren HTTPS (localhost también sirve), permiso del navegador y que el cliente active las notificaciones en su perfil. El correo funciona como respaldo; la entrega no puede garantizarse si el proveedor push/correo, el dispositivo o la conexión no están disponibles.
+12. El programador se ejecuta dentro del proceso web de Render. Si el servicio se suspende por usar un plan gratuito, los recordatorios pueden retrasarse; para horarios confiables usa una instancia siempre activa o un programador externo.
 
 Render proporciona `PORT` automáticamente; las citas se interpretan en `America/Bogota`.
 Las fotos que ya existan solo en `backend/uploads/barberos` no se copian al desplegar; vuelve a cargarlas desde el panel después de configurar Cloudinary.

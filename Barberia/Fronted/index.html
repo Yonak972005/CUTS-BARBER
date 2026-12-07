@@ -45,7 +45,7 @@
 
     <!-- Estilos -->
     <link rel="stylesheet" href="reset.css">
-    <link rel="stylesheet" href="style_mobile.css?v=barber-booking-7">
+    <link rel="stylesheet" href="style_mobile.css?v=hero-booking-1">
     <link rel="stylesheet" href="style_pc.css?v=barber-booking-1">
     <link rel="stylesheet" href="style_footer.css">
 
@@ -179,6 +179,12 @@
         <button class="auth-submit" id="barber-panel-button" type="button" hidden>
             Abrir panel de barbero
         </button>
+        <button class="auth-submit" id="enable-notifications-button" type="button" hidden>
+            Activar notificaciones del navegador
+        </button>
+        <p class="auth-hint" id="notification-settings-message" role="status" aria-live="polite" hidden>
+            Activa los avisos push para recibir notificaciones aunque cierres la página.
+        </p>
         <button class="auth-submit" id="logout-button" type="button">Cerrar sesión</button>
 
         <div class="account-settings-actions">
@@ -235,6 +241,32 @@
         </section>
     </section>
 </dialog>
+<dialog class="auth-dialog review-dialog" id="review-dialog" aria-labelledby="review-title">
+    <div class="auth-dialog-header">
+        <div>
+            <p class="eyebrow">CUTS BARBER</p>
+            <h2 id="review-title">¿Cómo estuvo tu servicio?</h2>
+        </div>
+    </div>
+    <p class="auth-hint" id="review-service-details"></p>
+    <p class="auth-message" id="review-message" role="status" aria-live="polite" hidden></p>
+    <form class="auth-form" id="review-form">
+        <fieldset class="review-rating">
+            <legend>Tu calificación</legend>
+            <div class="review-rating-options">
+                <label><input type="radio" name="calificacion" value="1" required><span>★</span><span class="sr-only">1 estrella</span></label>
+                <label><input type="radio" name="calificacion" value="2"><span>★★</span><span class="sr-only">2 estrellas</span></label>
+                <label><input type="radio" name="calificacion" value="3"><span>★★★</span><span class="sr-only">3 estrellas</span></label>
+                <label><input type="radio" name="calificacion" value="4"><span>★★★★</span><span class="sr-only">4 estrellas</span></label>
+                <label><input type="radio" name="calificacion" value="5"><span>★★★★★</span><span class="sr-only">5 estrellas</span></label>
+            </div>
+        </fieldset>
+        <label for="review-comment">Comentario (opcional)</label>
+        <textarea id="review-comment" name="comentario" maxlength="1000" rows="4"></textarea>
+        <button class="auth-submit" type="submit">Enviar calificación</button>
+    </form>
+    <button class="auth-submit" id="skip-review-button" type="button">Prefiero no calificar</button>
+</dialog>
 <div class="app-toast" id="app-toast" role="status" aria-live="polite" aria-atomic="true" hidden></div>
 
 <main>
@@ -245,6 +277,7 @@
             <p class="hero-description" data-content-key="hero_descripcion">
                 Un buen corte cambia cómo te sientes. Encuentra tu estilo en Cuts Barber.
             </p>
+            <a class="hero-cta" href="#reservar">Reservar cita</a>
         </div>
         <div class="hero-mark" aria-hidden="true">
             <img src="images/CUTSLOGO.jpeg" alt="">
@@ -357,7 +390,7 @@
 </footer>
 
 <script src="api-config.js?v=production-config-1" defer></script>
-<script src="funcionalidades.js?v=production-config-1" defer></script>
+<script src="funcionalidades.js?v=push-notifications-1" defer></script>
 <script>
     if (!['localhost', '127.0.0.1'].includes(window.location.hostname)) {
         window.va = window.va || function () {

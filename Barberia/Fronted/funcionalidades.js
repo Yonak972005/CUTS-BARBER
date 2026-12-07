@@ -2,6 +2,9 @@ const API_BASE_URL = window.CUTS_BARBER_API_BASE_URL;
 const AUTH_API_URL = `${API_BASE_URL}/auth`;
 const AUTH_TOKEN_KEY = 'cutsbarber.token';
 const AUTH_USER_KEY = 'cutsbarber.user';
+const BROWSER_NOTIFICATIONS_KEY = 'cutsbarber.browser-notifications-enabled';
+const PUSH_NOTIFICATIONS_KEY = 'cutsbarber.push-notifications-enabled';
+const PUSH_NOTIFICATIONS_USER_KEY = 'cutsbarber.push-notifications-user-id';
 
 const authButton = document.querySelector('.auth-button');
 const authDialog = document.querySelector('#auth-dialog');
@@ -16,6 +19,13 @@ const reactivationForm = document.querySelector('#reactivation-form');
 const accountView = document.querySelector('#account-view');
 const adminPanelButton = document.querySelector('#admin-panel-button');
 const barberPanelButton = document.querySelector('#barber-panel-button');
+const enableNotificationsButton = document.querySelector('#enable-notifications-button');
+const notificationSettingsMessage = document.querySelector('#notification-settings-message');
+const reviewDialog = document.querySelector('#review-dialog');
+const reviewForm = document.querySelector('#review-form');
+const reviewMessage = document.querySelector('#review-message');
+const reviewServiceDetails = document.querySelector('#review-service-details');
+const skipReviewButton = document.querySelector('#skip-review-button');
 const bookingForm = document.querySelector('#booking-form');
 const bookingMessage = document.querySelector('#booking-message');
 const reactivateAccountButton = document.querySelector('#reactivate-account-button');
@@ -44,6 +54,9 @@ let availabilityRequestId = 0;
 let passwordResetToken = null;
 let accountReactivationToken = null;
 let appToastTimeoutId;
+let currentReview = null;
+let reviewRequestInProgress = false;
+let reminderRequestInProgress = false;
 
 const passwordPolicyMessage =
     'La contraseña debe tener entre 8 y 72 caracteres e incluir mayúscula, minúscula, número y carácter especial.';
@@ -163,6 +176,7 @@ function showAccount(user) {
     accountReactivationToken = null;
     adminPanelButton.hidden = ![1, 2].includes(Number(user.id_rol));
     barberPanelButton.hidden = Number(user.id_rol) !== 3;
+    enableNotificationsButton.hidden = Number(user.id_rol) !== 4;
     authButton.textContent = 'Ver perfil';
     authButton.setAttribute('aria-label', `Ver perfil de ${user.nombre}`);
     authTitle.textContent = 'Mi perfil';
@@ -177,6 +191,11 @@ function showAccount(user) {
     accountPhone.textContent = user.telefono || 'No registrado';
     setMessage('', '');
     updateBookingAccess();
+    updateNotificationSettings();
+    if (Number(user.id_rol) === 4) {
+        loadPendingReviews();
+        pollAppointmentNotifications();
+    }
 }
 
 function restoreAuthButton() {
@@ -184,7 +203,209 @@ function restoreAuthButton() {
     authButton.setAttribute('aria-label', 'Iniciar sesión o registrarse');
     adminPanelButton.hidden = true;
     barberPanelButton.hidden = true;
+    enableNotificationsButton.hidden = true;
     updateBookingAccess();
+}
+
+function updateNotificationSettings(message) {
+    if (Number(currentUser?.id_rol) !== 4) {
+        notificationSettingsMessage.hidden = true;
+        return;
+    }
+
+    const pushSupported = window.isSecureContext &&
+        'Notification' in window &&
+        'serviceWorker' in navigator &&
+        'PushManager' in window;
+    if (!pushSupported) {
+        enableNotificationsButton.disabled = true;
+        enableNotificationsButton.textContent = 'Notificaciones push no disponibles';
+        notificationSettingsMessage.textContent =
+            'Este navegador o conexión no admite avisos push. Los recordatorios por correo seguirán activos.';
+        notificationSettingsMessage.hidden = false;
+        return;
+    }
+
+    enableNotificationsButton.disabled = false;
+    const enabled = localStorage.getItem(PUSH_NOTIFICATIONS_KEY) === 'true' &&
+        localStorage.getItem(PUSH_NOTIFICATIONS_USER_KEY) === String(currentUser.id_usuario);
+    enableNotificationsButton.textContent = enabled
+        ? 'Desactivar notificaciones push'
+        : 'Activar notificaciones aunque cierre la página';
+    notificationSettingsMessage.textContent = message ||
+        (enabled
+            ? 'Avisos push activados para este dispositivo; también recibirás recordatorios por correo.'
+            : 'Activa el permiso para recibir avisos push con la página cerrada. Se requiere conexión a internet.');
+    notificationSettingsMessage.hidden = false;
+}
+
+function decodeVapidPublicKey(value) {
+    const padding = '='.repeat((4 - value.length % 4) % 4);
+    const base64 = `${value}${padding}`.replace(/-/g, '+').replace(/_/g, '/');
+    const raw = window.atob(base64);
+    return Uint8Array.from(raw, (character) => character.charCodeAt(0));
+}
+
+async function subscribeToPushNotifications() {
+    const response = await fetch(`${API_BASE_URL}/notificaciones/vapid-public-key`);
+    let result;
+    try {
+        result = await response.json();
+    } catch {
+        throw new Error('El servidor devolvió una respuesta inválida al configurar push.');
+    }
+    if (!response.ok || typeof result.publicKey !== 'string') {
+        throw new Error(result.mensaje || 'El servidor no tiene las notificaciones push configuradas.');
+    }
+
+    const registration = await navigator.serviceWorker.register('./service-worker.js');
+    await navigator.serviceWorker.ready;
+    let subscription = await registration.pushManager.getSubscription();
+    if (!subscription) {
+        subscription = await registration.pushManager.subscribe({
+            userVisibleOnly: true,
+            applicationServerKey: decodeVapidPublicKey(result.publicKey)
+        });
+    }
+
+    await protectedApiRequest('/notificaciones/suscripciones', {
+        method: 'POST',
+        body: JSON.stringify(subscription.toJSON())
+    });
+    localStorage.setItem(PUSH_NOTIFICATIONS_KEY, 'true');
+    localStorage.setItem(PUSH_NOTIFICATIONS_USER_KEY, String(currentUser.id_usuario));
+    localStorage.setItem(BROWSER_NOTIFICATIONS_KEY, 'true');
+}
+
+async function unsubscribeFromPushNotifications() {
+    const registration = await navigator.serviceWorker.getRegistration();
+    const subscription = registration
+        ? await registration.pushManager.getSubscription()
+        : null;
+    if (subscription) {
+        await protectedApiRequest('/notificaciones/suscripciones', {
+            method: 'DELETE',
+            body: JSON.stringify({ endpoint: subscription.endpoint })
+        });
+        await subscription.unsubscribe();
+    }
+    localStorage.removeItem(PUSH_NOTIFICATIONS_KEY);
+    localStorage.removeItem(PUSH_NOTIFICATIONS_USER_KEY);
+    localStorage.removeItem(BROWSER_NOTIFICATIONS_KEY);
+}
+
+async function protectedApiRequest(path, options) {
+    let response;
+    try {
+        response = await fetch(`${API_BASE_URL}${path}`, {
+            ...options,
+            headers: {
+                ...(options?.body ? { 'Content-Type': 'application/json' } : {}),
+                Authorization: `Bearer ${sessionStorage.getItem(AUTH_TOKEN_KEY)}`,
+                ...options?.headers
+            }
+        });
+    } catch {
+        throw new Error('No se pudo conectar con el servidor.');
+    }
+
+    let result;
+    try {
+        result = await response.json();
+    } catch {
+        throw new Error('El servidor devolvió una respuesta inválida.');
+    }
+    if (!response.ok) {
+        throw new Error(result.mensaje || 'No se pudo completar la solicitud.');
+    }
+    return result;
+}
+
+async function loadPendingReviews() {
+    if (
+        reviewRequestInProgress ||
+        !currentUser ||
+        Number(currentUser.id_rol) !== 4 ||
+        reviewDialog.open
+    ) {
+        return;
+    }
+
+    reviewRequestInProgress = true;
+    try {
+        const reviews = await protectedApiRequest('/resenas/pendientes');
+        if (!Array.isArray(reviews) || reviews.length === 0 || !currentUser) {
+            return;
+        }
+        currentReview = reviews[0];
+        reviewForm.reset();
+        reviewMessage.hidden = true;
+        reviewMessage.textContent = '';
+        reviewServiceDetails.textContent =
+            `${currentReview.servicio_nombre} con ${currentReview.barbero_nombre}`;
+        reviewDialog.showModal();
+    } catch (error) {
+        console.error('No se pudieron cargar las reseñas pendientes:', error);
+    } finally {
+        reviewRequestInProgress = false;
+    }
+}
+
+async function pollAppointmentNotifications() {
+    if (
+        reminderRequestInProgress ||
+        !currentUser ||
+        Number(currentUser.id_rol) !== 4 ||
+        (localStorage.getItem(PUSH_NOTIFICATIONS_KEY) === 'true' &&
+            localStorage.getItem(PUSH_NOTIFICATIONS_USER_KEY) === String(currentUser.id_usuario)) ||
+        localStorage.getItem(BROWSER_NOTIFICATIONS_KEY) !== 'true' ||
+        !('Notification' in window) ||
+        Notification.permission !== 'granted'
+    ) {
+        return;
+    }
+
+    reminderRequestInProgress = true;
+    try {
+        const now = Date.now();
+        for (let index = localStorage.length - 1; index >= 0; index -= 1) {
+            const key = localStorage.key(index);
+            if (!key?.startsWith('cutsbarber.reminder.')) {
+                continue;
+            }
+            const sentAt = Number(localStorage.getItem(key));
+            if (!Number.isFinite(sentAt) || now - sentAt > 7 * 24 * 60 * 60 * 1000) {
+                localStorage.removeItem(key);
+            }
+        }
+        const appointments = await protectedApiRequest('/citas/recordatorios');
+        for (const appointment of appointments) {
+            const storageKey = `cutsbarber.reminder.${appointment.id_cita}`;
+            if (localStorage.getItem(storageKey)) {
+                continue;
+            }
+            const date = new Date(appointment.fecha_hora);
+            const when = Number.isNaN(date.getTime())
+                ? appointment.fecha_hora
+                : date.toLocaleString('es-CO', {
+                    timeZone: 'America/Bogota',
+                    dateStyle: 'medium',
+                    timeStyle: 'short'
+                });
+            const notification = new Notification('Tu cita es en aproximadamente 3 horas', {
+                body: `${appointment.servicio} — ${when}`
+            });
+            notification.onclick = () => {
+                window.focus();
+                notification.close();
+            };
+            localStorage.setItem(storageKey, String(now));
+        }
+    } catch (error) {
+        console.error('No se pudieron consultar los recordatorios del navegador:', error);
+    } finally {
+        reminderRequestInProgress = false;
+    }
 }
 
 async function loadPublicSiteContent() {
@@ -695,6 +916,112 @@ barberPanelButton.addEventListener('click', () => {
     window.location.href = 'barbero.html';
 });
 
+enableNotificationsButton.addEventListener('click', async () => {
+    enableNotificationsButton.disabled = true;
+    try {
+        if (
+            localStorage.getItem(PUSH_NOTIFICATIONS_KEY) === 'true' &&
+            localStorage.getItem(PUSH_NOTIFICATIONS_USER_KEY) === String(currentUser.id_usuario)
+        ) {
+            await unsubscribeFromPushNotifications();
+            updateNotificationSettings('Avisos push desactivados en este dispositivo.');
+        } else {
+            const permission = Notification.permission === 'default'
+                ? await Notification.requestPermission()
+                : Notification.permission;
+            if (permission !== 'granted') {
+                updateNotificationSettings(
+                    permission === 'denied'
+                        ? 'El permiso está bloqueado en el navegador. El correo seguirá como respaldo.'
+                        : 'No se activaron las notificaciones push.'
+                );
+                return;
+            }
+
+            localStorage.setItem(BROWSER_NOTIFICATIONS_KEY, 'true');
+            try {
+                await subscribeToPushNotifications();
+                updateNotificationSettings(
+                    'Avisos push activados para este dispositivo; también recibirás recordatorios por correo.'
+                );
+            } catch (error) {
+                console.error('No se pudo registrar la suscripción push:', error);
+                updateNotificationSettings(
+                    `No se pudo activar push: ${error.message} Los avisos del navegador solo llegarán mientras la página esté abierta; el correo seguirá como respaldo.`
+                );
+                pollAppointmentNotifications();
+            }
+        }
+    } catch (error) {
+        console.error('No se pudieron cambiar las notificaciones push:', error);
+        updateNotificationSettings(`No se pudo cambiar la suscripción push: ${error.message}`);
+    } finally {
+        updateNotificationSettings(
+            notificationSettingsMessage.textContent
+        );
+    }
+});
+
+reviewForm.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    if (!currentReview) {
+        return;
+    }
+
+    const formData = new FormData(reviewForm);
+    const rating = Number(formData.get('calificacion'));
+    const submitButton = reviewForm.querySelector('[type="submit"]');
+    submitButton.disabled = true;
+    reviewMessage.hidden = true;
+    try {
+        const result = await protectedApiRequest(
+            `/resenas/${currentReview.id_resena}/calificar`,
+            {
+                method: 'POST',
+                body: JSON.stringify({
+                    calificacion: rating,
+                    comentario: formData.get('comentario')
+                })
+            }
+        );
+        currentReview = null;
+        reviewDialog.close();
+        showToast(result.mensaje);
+        loadPendingReviews();
+    } catch (error) {
+        reviewMessage.textContent = error.message;
+        reviewMessage.dataset.state = 'error';
+        reviewMessage.hidden = false;
+    } finally {
+        submitButton.disabled = false;
+    }
+});
+
+skipReviewButton.addEventListener('click', async () => {
+    if (!currentReview) {
+        return;
+    }
+
+    skipReviewButton.disabled = true;
+    reviewMessage.hidden = true;
+    try {
+        const result = await protectedApiRequest(
+            `/resenas/${currentReview.id_resena}/omitir`,
+            { method: 'PATCH' }
+        );
+        currentReview = null;
+        reviewDialog.close();
+        showToast(result.mensaje);
+        loadPendingReviews();
+    } catch (error) {
+        reviewMessage.textContent = error.message;
+        reviewMessage.dataset.state = 'error';
+        reviewMessage.hidden = false;
+    } finally {
+        skipReviewButton.disabled = false;
+    }
+});
+
 showContactSettingsButton.addEventListener('click', () => {
     hideDeleteAccountPanel();
     hideAccountSettings();
@@ -923,6 +1250,10 @@ document.querySelector('#logout-button').addEventListener('click', () => {
     hideAccountSettings();
     hideDeleteAccountPanel();
     currentUser = null;
+    if (reviewDialog.open) {
+        reviewDialog.close();
+    }
+    currentReview = null;
     restoreAuthButton();
     showLoginForm();
     authDialog.close();
@@ -1007,6 +1338,10 @@ authDialog.addEventListener('click', (event) => {
 
 updateBookingAccess();
 restoreSession();
+window.setInterval(() => {
+    loadPendingReviews();
+    pollAppointmentNotifications();
+}, 60 * 1000);
 loadPublicSiteContent();
 loadPublicServices();
 loadPublicStaff();

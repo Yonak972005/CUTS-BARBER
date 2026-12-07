@@ -271,6 +271,82 @@
     opacity: 0.65;
 }
 
+.review-dialog {
+    width: min(520px, calc(100vw - 32px));
+}
+
+.review-dialog::backdrop {
+    background: rgba(15, 14, 12, 0.82);
+}
+
+.review-rating {
+    display: grid;
+    gap: 8px;
+    margin: 8px 0;
+    padding: 0;
+    border: 0;
+}
+
+.review-rating legend {
+    margin-bottom: 4px;
+    font-weight: 700;
+}
+
+.review-rating-options {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.review-rating-options label {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    min-height: 40px;
+    margin: 0;
+    padding: 6px 9px;
+    border: 1px solid var(--color-line);
+    border-radius: 6px;
+    color: var(--color-gold-dark);
+    font-size: 18px;
+    cursor: pointer;
+}
+
+.review-rating-options input {
+    width: auto;
+    min-height: auto;
+    margin: 0;
+    accent-color: var(--color-gold-dark);
+}
+
+.review-dialog textarea {
+    width: 100%;
+    padding: 10px 12px;
+    border: 1px solid var(--color-line);
+    border-radius: 6px;
+    color: var(--color-ink);
+    background: var(--color-white);
+    font: inherit;
+    resize: vertical;
+}
+
+.review-dialog textarea:focus {
+    border-color: var(--color-gold-dark);
+    outline: 2px solid rgba(194, 154, 83, 0.25);
+}
+
+.sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    clip-path: inset(50%);
+    border: 0;
+}
+
 .auth-switch {
     margin-top: 10px;
     color: var(--color-muted);
@@ -460,6 +536,12 @@ html {
     scroll-padding-top: 120px;
 }
 
+@media (prefers-reduced-motion: reduce) {
+    html {
+        scroll-behavior: auto;
+    }
+}
+
 body {
     color: var(--color-ink);
     font-family: "Signika", sans-serif;
@@ -517,6 +599,38 @@ body {
     margin-top: 16px;
     color: var(--color-muted-light);
     font-size: 16px;
+}
+
+.hero-cta {
+    display: inline-flex;
+    min-height: 48px;
+    align-items: center;
+    justify-content: center;
+    margin-top: 24px;
+    padding: 11px 18px;
+    border: 1px solid var(--color-gold-light);
+    border-radius: 6px;
+    color: var(--color-ink);
+    background: var(--color-gold-light);
+    font-weight: 700;
+    text-decoration: none;
+    transition: background-color 0.2s ease, transform 0.2s ease;
+}
+
+.hero-cta:hover {
+    background: var(--color-gold);
+    transform: translateY(-2px);
+}
+
+.hero-cta:focus-visible {
+    outline: 3px solid var(--color-white);
+    outline-offset: 3px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .hero-cta {
+        transition: none;
+    }
 }
 
 .hero-mark {
