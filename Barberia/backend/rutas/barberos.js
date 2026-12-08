@@ -1,8 +1,37 @@
 const express = require('express');
 const router = express.Router();
 const db = require('../config/db');
+const multer = require('multer');
+const { v2: cloudinary } = require('cloudinary');
+
 const { autenticar, autorizarRoles } = require('../middleware/autenticacion');
 const { finalizeCompletedAppointment } = require('../servicios/citas');
+
+cloudinary.config({
+    cloud_name: process.env.CLOUDINARY_CLOUD_NAME,
+    api_key: process.env.CLOUDINARY_API_KEY,
+    api_secret: process.env.CLOUDINARY_API_SECRET
+});
+
+const upload = multer({
+    storage: multer.memoryStorage(),
+    limits: {
+        fileSize: 5 * 1024 * 1024
+    },
+    fileFilter: (req, file, callback) => {
+        const allowedTypes = [
+            'image/jpeg',
+            'image/png',
+            'image/webp'
+        ];
+
+        if (!allowedTypes.includes(file.mimetype)) {
+            return callback(new Error('Solo se permiten imágenes JPG, PNG o WebP.'));
+        }
+
+        callback(null, true);
+    }
+});
 
 router.use(autenticar, autorizarRoles('BARBERO'));
 
@@ -66,34 +95,76 @@ router.get('/me', async (req, res) => {
     }
 });
 
-router.patch('/me/descripcion', async (req, res) => {
-    const descripcion = typeof req.body?.descripcion === 'string'
-        ? req.body.descripcion.trim()
-        : null;
-    if (descripcion === null || Array.from(descripcion).length > 500) {
+router.patch('/me/foto', (req, res, next) => {
+    upload.single('foto')(req, res, (error) => {
+        if (error) {
+            const message = error instanceof multer.MulterError
+                ? error.code === 'LIMIT_FILE_SIZE'
+                    ? 'La imagen no puede superar los 5 MB.'
+                    : 'No se pudo procesar la imagen.'
+                : error.message;
+
+            return res.status(400).json({ mensaje: message });
+        }
+
+        next();
+    });
+}, async (req, res) => {
+    if (!req.file) {
         return res.status(400).json({
-            mensaje: 'La descripción debe tener como máximo 500 caracteres.'
+            mensaje: 'Debes seleccionar una fotografía.'
         });
     }
 
     try {
-        const employee = await findActiveEmployee(req.usuario.id_usuario, db);
+        const employee = await findActiveEmployee(
+            req.usuario.id_usuario,
+            db
+        );
+
         if (!employee) {
-            return res.status(404).json({ mensaje: 'No hay un perfil activo asociado a esta cuenta.' });
+            return res.status(404).json({
+                mensaje: 'No hay un perfil activo asociado a esta cuenta.'
+            });
         }
+
+        const imageUrl = await new Promise((resolve, reject) => {
+            const stream = cloudinary.uploader.upload_stream(
+                {
+                    folder: 'cuts-barber/barberos',
+                    resource_type: 'image'
+                },
+                (error, result) => {
+                    if (error) return reject(error);
+                    resolve(result.secure_url);
+                }
+            );
+
+            stream.end(req.file.buffer);
+        });
+
         await db.execute(
             `UPDATE empleados
-            SET descripcion = ?
+            SET foto_url = ?
             WHERE id_empleado = ? AND id_usuario = ? AND activo = 1`,
-            [descripcion, employee.id_empleado, req.usuario.id_usuario]
+            [
+                imageUrl,
+                employee.id_empleado,
+                req.usuario.id_usuario
+            ]
         );
+
         res.json({
-            descripcion,
-            mensaje: 'Descripción pública actualizada.'
+            foto_url: imageUrl,
+            mensaje: 'Fotografía actualizada correctamente.'
         });
+
     } catch (error) {
-        console.error('Error al actualizar la descripción del barbero:', error);
-        res.status(500).json({ mensaje: 'No se pudo actualizar la descripción.' });
+        console.error('Error al actualizar la fotografía del barbero:', error);
+
+        res.status(500).json({
+            mensaje: 'No se pudo actualizar la fotografía.'
+        });
     }
 });
 
