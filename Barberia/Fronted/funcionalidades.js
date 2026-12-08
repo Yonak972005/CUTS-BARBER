@@ -1,4 +1,4 @@
-const API_BASE_URL = window.CUTS_BARBER_API_BASE_URL;
+const API_BASE_URL = (window.CUTS_BARBER_API_BASE_URL || 'https://cuts-barber.onrender.com').replace(/\/+$/, '');
 const AUTH_API_URL = `${API_BASE_URL}/auth`;
 const AUTH_TOKEN_KEY = 'cutsbarber.token';
 const AUTH_USER_KEY = 'cutsbarber.user';
