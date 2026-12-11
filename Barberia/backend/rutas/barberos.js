@@ -95,6 +95,37 @@ router.get('/me', async (req, res) => {
     }
 });
 
+router.patch('/me/descripcion', async (req, res) => {
+    const descripcion = typeof req.body?.descripcion === 'string'
+        ? req.body.descripcion.trim()
+        : null;
+    if (descripcion === null || Array.from(descripcion).length > 500) {
+        return res.status(400).json({
+            mensaje: 'La descripción debe tener como máximo 500 caracteres.'
+        });
+    }
+
+    try {
+        const employee = await findActiveEmployee(req.usuario.id_usuario, db);
+        if (!employee) {
+            return res.status(404).json({ mensaje: 'No hay un perfil activo asociado a esta cuenta.' });
+        }
+        await db.execute(
+            `UPDATE empleados
+            SET descripcion = ?
+            WHERE id_empleado = ? AND id_usuario = ? AND activo = 1`,
+            [descripcion, employee.id_empleado, req.usuario.id_usuario]
+        );
+        res.json({
+            descripcion,
+            mensaje: 'Descripción pública actualizada.'
+        });
+    } catch (error) {
+        console.error('Error al actualizar la descripción del barbero:', error);
+        res.status(500).json({ mensaje: 'No se pudo actualizar la descripción.' });
+    }
+});
+
 router.patch('/me/foto', (req, res, next) => {
     upload.single('foto')(req, res, (error) => {
         if (error) {
