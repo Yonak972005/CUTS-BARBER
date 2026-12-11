@@ -213,6 +213,15 @@ button {
     background: var(--admin-gold-light);
 }
 
+.admin-primary-button:disabled {
+    cursor: not-allowed;
+    opacity: 0.6;
+}
+
+.admin-primary-button:disabled:hover {
+    background: var(--admin-gold);
+}
+
 .admin-secondary-button {
     border: 1px solid var(--admin-line);
     color: var(--admin-ink);

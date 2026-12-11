@@ -10,8 +10,8 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Oswald:wght@500;600;700&family=Signika:wght@300..700&display=swap">
-    <link rel="stylesheet" href="style_admin.css?v=reviews-1">
-    <link rel="stylesheet" href="style_barbero.css?v=reviews-1">
+    <link rel="stylesheet" href="style_admin.css?v=barber-blocks-1">
+    <link rel="stylesheet" href="style_barbero.css?v=barber-blocks-1">
     <script defer src="/_vercel/speed-insights/script.js"></script>
 </head>
 <body class="admin-body">
@@ -34,6 +34,8 @@
             <nav class="admin-navigation" id="barber-navigation" aria-label="Panel del barbero">
                 <a href="#perfil">Mi descripción</a>
                 <a href="#horario">Mi horario</a>
+                <a href="#bloqueos">Bloquear horas</a>
+                <a href="index.html#reservar">Agendar con un compañero</a>
                 <a href="#resenas">Mis calificaciones</a>
                 <a href="#citas">Mis citas</a>
             </nav>
@@ -83,13 +85,35 @@
                     </div>
                 </div>
                 <form class="admin-editor barber-schedule-form" id="barber-schedule-form">
-                    <h3>Configura un bloque por día</h3>
+                    <h3>Configura tus horarios de trabajo</h3>
                     <p class="admin-help">Los días desmarcados se consideran cerrados. Los cambios afectan las nuevas reservas; las citas ya confirmadas se conservan.</p>
                     <div class="barber-day-list" id="barber-day-list"></div>
                     <div class="admin-form-actions">
                         <button class="admin-primary-button" type="submit">Guardar horario</button>
                     </div>
                 </form>
+                <div class="barber-blocks-section" id="bloqueos">
+                    <form class="admin-editor barber-block-form" id="barber-block-form">
+                        <h3>Bloquear horas de un día</h3>
+                        <p class="admin-help">Úsalo para pausas o salidas puntuales. No se pueden bloquear citas ya reservadas.</p>
+                        <label for="barber-block-date">Fecha
+                            <input id="barber-block-date" name="fecha" type="date" required>
+                        </label>
+                        <label for="barber-block-start">Desde
+                            <input id="barber-block-start" name="hora_inicio" type="time" required>
+                        </label>
+                        <label for="barber-block-end">Hasta
+                            <input id="barber-block-end" name="hora_fin" type="time" required>
+                        </label>
+                        <div class="admin-form-actions">
+                            <button class="admin-primary-button" type="submit">Bloquear horas</button>
+                        </div>
+                    </form>
+                    <div class="admin-panel-card barber-blocks-card">
+                        <h3>Próximos bloqueos</h3>
+                        <div class="barber-block-list" id="barber-block-list" aria-live="polite"></div>
+                    </div>
+                </div>
             </section>
 
             <section id="resenas">
@@ -130,6 +154,6 @@
         </main>
     </div>
     <script src="api-config.js?v=production-config-1" defer></script>
-    <script src="barbero.js?v=reviews-1" defer></script>
+    <script src="barbero.js?v=barber-blocks-1" defer></script>
 </body>
 </html>

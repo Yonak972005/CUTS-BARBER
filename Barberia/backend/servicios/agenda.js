@@ -123,6 +123,18 @@ async function getAvailableSlots(connection, options) {
             };
         });
 
+    const [blocks] = await connection.execute(
+        `SELECT TIME_FORMAT(hora_inicio, '%H:%i') AS hora_inicio,
+            TIME_FORMAT(hora_fin, '%H:%i') AS hora_fin
+        FROM bloqueos_horarios
+        WHERE id_empleado = ? AND fecha = ?`,
+        [options.id_empleado, parsedDate.value]
+    );
+    const blockedRanges = blocks.map((block) => ({
+        startsAt: bogotaTimestamp(`${parsedDate.value}T${block.hora_inicio}`),
+        endsAt: bogotaTimestamp(`${parsedDate.value}T${block.hora_fin}`)
+    }));
+
     const slots = [];
     for (
         let startMinute = opensAt;
@@ -137,6 +149,8 @@ async function getAvailableSlots(connection, options) {
 
         const endsAt = startsAt + duration * 60000;
         const overlaps = bookedRanges.some(
+            (range) => range.startsAt < endsAt && startsAt < range.endsAt
+        ) || blockedRanges.some(
             (range) => range.startsAt < endsAt && startsAt < range.endsAt
         );
         if (!overlaps) {

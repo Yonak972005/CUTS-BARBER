@@ -7,6 +7,8 @@ const dayNames = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes
 const scheduleForm = document.querySelector('#barber-schedule-form');
 const scheduleList = document.querySelector('#barber-day-list');
 const appointmentsBody = document.querySelector('#barber-appointments');
+const blockForm = document.querySelector('#barber-block-form');
+const blockList = document.querySelector('#barber-block-list');
 const descriptionForm = document.querySelector('#barber-description-form');
 const descriptionInput = document.querySelector('#barber-description');
 const message = document.querySelector('#barber-message');
@@ -25,6 +27,17 @@ function setMessage(text, state) {
     message.textContent = text;
     message.dataset.state = state || '';
     message.hidden = !text;
+}
+
+function currentDateInBogota() {
+    const parts = new Intl.DateTimeFormat('en-CA', {
+        timeZone: 'America/Bogota',
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit'
+    }).formatToParts(new Date());
+    const values = Object.fromEntries(parts.map((part) => [part.type, part.value]));
+    return `${values.year}-${values.month}-${values.day}`;
 }
 
 async function barberRequest(path, options) {
@@ -218,6 +231,46 @@ function renderBarberReviewsTable(body, reviews) {
     });
 }
 
+function renderBlocks(blocks) {
+    blockList.replaceChildren();
+    if (!blocks.length) {
+        const emptyMessage = document.createElement('p');
+        emptyMessage.className = 'barber-block-empty';
+        emptyMessage.textContent = 'No tienes pausas programadas.';
+        blockList.append(emptyMessage);
+        return;
+    }
+
+    blocks.forEach((block) => {
+        const item = document.createElement('article');
+        item.className = 'barber-block-item';
+        const details = document.createElement('div');
+        const date = document.createElement('strong');
+        date.textContent = new Date(`${block.fecha}T12:00:00-05:00`).toLocaleDateString(
+            'es-CO',
+            {
+                timeZone: 'America/Bogota',
+                weekday: 'long',
+                year: 'numeric',
+                month: 'long',
+                day: 'numeric'
+            }
+        );
+        const time = document.createElement('p');
+        time.className = 'barber-block-time';
+        time.textContent = `${block.hora_inicio} a ${block.hora_fin}`;
+        details.append(date, time);
+
+        const removeButton = document.createElement('button');
+        removeButton.type = 'button';
+        removeButton.className = 'admin-action-button danger';
+        removeButton.textContent = 'Quitar bloqueo';
+        removeButton.addEventListener('click', () => removeBlock(block.id_bloqueo));
+        item.append(details, removeButton);
+        blockList.append(item);
+    });
+}
+
 async function changeAppointmentState(id, state) {
     if (state === 'CANCELADA' && !window.confirm('¿Cancelar esta cita?')) {
         return;
@@ -235,10 +288,11 @@ async function changeAppointmentState(id, state) {
 }
 
 async function loadBarberData() {
-    const [profile, appointments, reviews] = await Promise.all([
+    const [profile, appointments, reviews, blocks] = await Promise.all([
         barberRequest('/me'),
         barberRequest('/citas'),
-        barberRequest('/resenas/barbero')
+        barberRequest('/resenas/barbero'),
+        barberRequest('/bloqueos')
     ]);
     document.querySelector('#barber-name').textContent = profile.nombre;
     document.querySelector('#barber-account-name').textContent = getStoredUser()?.nombre || '';
@@ -252,6 +306,20 @@ async function loadBarberData() {
     buildScheduleRows(profile.horarios || []);
     renderAppointments(appointments);
     renderReviews(reviews);
+    renderBlocks(blocks);
+}
+
+async function removeBlock(id) {
+    if (!window.confirm('¿Quitar este bloqueo? El horario volverá a estar disponible para reservas.')) {
+        return;
+    }
+    try {
+        const result = await barberRequest(`/bloqueos/${id}`, { method: 'DELETE' });
+        await loadBarberData();
+        setMessage(result.mensaje, 'success');
+    } catch (error) {
+        setMessage(error.message, 'error');
+    }
 }
 
 descriptionForm.addEventListener('submit', async (event) => {
@@ -264,6 +332,29 @@ descriptionForm.addEventListener('submit', async (event) => {
             body: JSON.stringify({ descripcion: descriptionInput.value.trim() })
         });
         descriptionInput.value = result.descripcion;
+        setMessage(result.mensaje, 'success');
+    } catch (error) {
+        setMessage(error.message, 'error');
+    } finally {
+        submitButton.disabled = false;
+    }
+});
+
+blockForm.elements.fecha.min = currentDateInBogota();
+blockForm.elements.fecha.value = blockForm.elements.fecha.min;
+blockForm.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const submitButton = blockForm.querySelector('[type="submit"]');
+    submitButton.disabled = true;
+    try {
+        const values = Object.fromEntries(new FormData(blockForm).entries());
+        const result = await barberRequest('/bloqueos', {
+            method: 'POST',
+            body: JSON.stringify(values)
+        });
+        blockForm.elements.hora_inicio.value = '';
+        blockForm.elements.hora_fin.value = '';
+        await loadBarberData();
         setMessage(result.mensaje, 'success');
     } catch (error) {
         setMessage(error.message, 'error');

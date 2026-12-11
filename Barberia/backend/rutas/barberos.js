@@ -6,6 +6,7 @@ const { v2: cloudinary } = require('cloudinary');
 
 const { autenticar, autorizarRoles } = require('../middleware/autenticacion');
 const { finalizeCompletedAppointment } = require('../servicios/citas');
+const { parseDateTime } = require('../servicios/agenda');
 
 cloudinary.config({
     cloud_name: process.env.CLOUDINARY_CLOUD_NAME,
@@ -74,6 +75,35 @@ function validSchedule(values) {
     return schedules;
 }
 
+function validBlock(values) {
+    const fecha = typeof values?.fecha === 'string' ? values.fecha : '';
+    const horaInicio = typeof values?.hora_inicio === 'string' ? values.hora_inicio : '';
+    const horaFin = typeof values?.hora_fin === 'string' ? values.hora_fin : '';
+    const start = parseDateTime(`${fecha}T${horaInicio}`);
+    const end = parseDateTime(`${fecha}T${horaFin}`);
+    if (
+        !start ||
+        !end ||
+        horaInicio >= horaFin ||
+        start.timestamp <= Date.now()
+    ) {
+        return null;
+    }
+
+    return { fecha, hora_inicio: horaInicio, hora_fin: horaFin };
+}
+
+function currentDateInBogota() {
+    const parts = new Intl.DateTimeFormat('en-CA', {
+        timeZone: 'America/Bogota',
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit'
+    }).formatToParts(new Date());
+    const values = Object.fromEntries(parts.map((part) => [part.type, part.value]));
+    return `${values.year}-${values.month}-${values.day}`;
+}
+
 router.get('/me', async (req, res) => {
     try {
         const employee = await findActiveEmployee(req.usuario.id_usuario, db);
@@ -92,6 +122,135 @@ router.get('/me', async (req, res) => {
     } catch (error) {
         console.error('Error al consultar el perfil del barbero:', error);
         res.status(500).json({ mensaje: 'No se pudo consultar el perfil del barbero.' });
+    }
+});
+
+router.get('/bloqueos', async (req, res) => {
+    try {
+        const employee = await findActiveEmployee(req.usuario.id_usuario, db);
+        if (!employee) {
+            return res.status(404).json({ mensaje: 'No hay un perfil activo asociado a esta cuenta.' });
+        }
+        const [blocks] = await db.execute(
+            `SELECT id_bloqueo,
+                DATE_FORMAT(fecha, '%Y-%m-%d') AS fecha,
+                TIME_FORMAT(hora_inicio, '%H:%i') AS hora_inicio,
+                TIME_FORMAT(hora_fin, '%H:%i') AS hora_fin
+            FROM bloqueos_horarios
+            WHERE id_empleado = ? AND fecha >= ?
+            ORDER BY fecha, hora_inicio`,
+            [employee.id_empleado, currentDateInBogota()]
+        );
+        res.json(blocks);
+    } catch (error) {
+        console.error('Error al consultar los bloqueos del barbero:', error);
+        res.status(500).json({ mensaje: 'No se pudieron consultar los bloqueos.' });
+    }
+});
+
+router.post('/bloqueos', async (req, res) => {
+    const block = validBlock(req.body);
+    if (!block) {
+        return res.status(400).json({
+            mensaje: 'Selecciona una fecha y un intervalo futuro válido.'
+        });
+    }
+
+    let connection;
+    try {
+        connection = await db.getConnection();
+        await connection.beginTransaction();
+        const [employees] = await connection.execute(
+            `SELECT id_empleado FROM empleados
+            WHERE id_usuario = ? AND activo = 1
+            LIMIT 1 FOR UPDATE`,
+            [req.usuario.id_usuario]
+        );
+        if (!employees.length) {
+            await connection.rollback();
+            return res.status(404).json({ mensaje: 'No hay un perfil activo asociado a esta cuenta.' });
+        }
+
+        const employeeId = employees[0].id_empleado;
+        const startDateTime = `${block.fecha} ${block.hora_inicio}:00`;
+        const endDateTime = `${block.fecha} ${block.hora_fin}:00`;
+        const [existingBlocks] = await connection.execute(
+            `SELECT id_bloqueo FROM bloqueos_horarios
+            WHERE id_empleado = ? AND fecha = ?
+                AND hora_inicio < ? AND hora_fin > ?
+            LIMIT 1 FOR UPDATE`,
+            [employeeId, block.fecha, block.hora_fin, block.hora_inicio]
+        );
+        if (existingBlocks.length) {
+            await connection.rollback();
+            return res.status(409).json({
+                mensaje: 'Este intervalo se cruza con otro bloqueo existente.'
+            });
+        }
+
+        const [appointments] = await connection.execute(
+            `SELECT id_cita FROM citas
+            WHERE id_empleado = ? AND estado <> 'CANCELADA'
+                AND fecha_hora < ?
+                AND DATE_ADD(fecha_hora, INTERVAL duracion_minutos MINUTE) > ?
+            LIMIT 1 FOR UPDATE`,
+            [employeeId, endDateTime, startDateTime]
+        );
+        if (appointments.length) {
+            await connection.rollback();
+            return res.status(409).json({
+                mensaje: 'No puedes bloquear un intervalo que se cruza con una cita reservada.'
+            });
+        }
+
+        const [result] = await connection.execute(
+            `INSERT INTO bloqueos_horarios
+                (id_empleado, fecha, hora_inicio, hora_fin)
+            VALUES (?, ?, ?, ?)`,
+            [employeeId, block.fecha, block.hora_inicio, block.hora_fin]
+        );
+        await connection.commit();
+        res.status(201).json({
+            id_bloqueo: result.insertId,
+            ...block,
+            mensaje: 'Intervalo bloqueado correctamente.'
+        });
+    } catch (error) {
+        if (connection) {
+            await connection.rollback();
+        }
+        console.error('Error al bloquear el horario del barbero:', error);
+        res.status(500).json({ mensaje: 'No se pudo bloquear el intervalo.' });
+    } finally {
+        if (connection) {
+            connection.release();
+        }
+    }
+});
+
+router.delete('/bloqueos/:id', async (req, res) => {
+    const blockId = Number(req.params.id);
+    if (!Number.isInteger(blockId) || blockId <= 0) {
+        return res.status(400).json({ mensaje: 'El bloqueo seleccionado no es válido.' });
+    }
+
+    try {
+        const employee = await findActiveEmployee(req.usuario.id_usuario, db);
+        if (!employee) {
+            return res.status(404).json({ mensaje: 'No hay un perfil activo asociado a esta cuenta.' });
+        }
+        const [result] = await db.execute(
+            `DELETE FROM bloqueos_horarios
+            WHERE id_bloqueo = ? AND id_empleado = ?`,
+            [blockId, employee.id_empleado]
+        );
+        if (result.affectedRows === 0) {
+            return res.status(404).json({ mensaje: 'El bloqueo ya no existe.' });
+        }
+        res.json({ mensaje: 'Bloqueo eliminado correctamente.' });
+    } catch (error) {
+        console.error('Error al eliminar un bloqueo del barbero:', error);
+        res.status(500).json({ mensaje: 'No se pudo eliminar el bloqueo.' });
     }
 });
 

@@ -116,6 +116,8 @@
 .auth-dialog {
     width: min(440px, calc(100vw - 32px));
     max-height: min(90vh, 760px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
     margin: auto;
     padding: 24px;
     border: 1px solid var(--color-gold);
@@ -395,6 +397,145 @@
     margin: 0;
     color: var(--color-muted);
     overflow-wrap: anywhere;
+}
+
+.customer-appointments {
+    display: grid;
+    gap: 12px;
+    border-bottom: 1px solid var(--color-line);
+}
+
+.customer-appointments.section-wrap {
+    padding-top: 40px;
+    padding-bottom: 32px;
+}
+
+.customer-appointments[hidden] {
+    display: none;
+}
+
+.customer-appointments h2 {
+    margin-top: 8px;
+    color: var(--color-ink);
+    font-family: "Oswald", sans-serif;
+    font-size: 34px;
+    text-transform: uppercase;
+}
+
+.customer-appointments .eyebrow {
+    color: var(--color-gold-dark);
+}
+
+.customer-appointment-list {
+    display: grid;
+    gap: 10px;
+}
+
+.customer-appointment {
+    display: grid;
+    gap: 8px;
+    padding: 12px;
+    border: 1px solid var(--color-line);
+    border-radius: 8px;
+    background: var(--color-white);
+}
+
+.customer-appointment-title {
+    font-weight: 700;
+}
+
+.customer-appointment-detail {
+    margin-top: 4px;
+    color: var(--color-muted);
+    font-size: 14px;
+}
+
+.customer-appointment-status {
+    margin-top: 6px;
+    font-size: 13px;
+    font-weight: 700;
+}
+
+.customer-appointment-status.pendiente {
+    color: var(--color-gold-dark);
+}
+
+.customer-appointment-status.confirmada {
+    color: #285536;
+}
+
+.customer-appointment-status.cancelada {
+    color: #7a1c24;
+}
+
+.customer-appointment-actions,
+.appointment-reschedule-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.appointment-action-button {
+    flex: 1 1 120px;
+    min-height: 40px;
+    padding: 8px 10px;
+    border: 0;
+    border-radius: 6px;
+    color: var(--color-ink);
+    background: var(--color-gold);
+    font: inherit;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+.appointment-action-button:hover:not(:disabled) {
+    background: var(--color-gold-light);
+}
+
+.appointment-action-button.cancel {
+    color: #7a1c24;
+    background: #f5dedc;
+}
+
+.appointment-action-button.cancel:hover:not(:disabled) {
+    background: #ecd1ce;
+}
+
+.appointment-action-button:disabled {
+    cursor: not-allowed;
+    opacity: 0.6;
+}
+
+.appointment-reschedule-form {
+    display: grid;
+    gap: 10px;
+    margin-top: 6px;
+    padding-top: 12px;
+    border-top: 1px solid var(--color-line);
+}
+
+.appointment-reschedule-form label {
+    display: grid;
+    gap: 6px;
+    font-weight: 600;
+}
+
+.appointment-reschedule-form input,
+.appointment-reschedule-form select {
+    width: 100%;
+    min-height: 42px;
+    padding: 8px 10px;
+    border: 1px solid var(--color-line);
+    border-radius: 6px;
+    color: var(--color-ink);
+    background: var(--color-white);
+    font: inherit;
+}
+
+.appointment-reschedule-form input:focus,
+.appointment-reschedule-form select:focus {
+    border-color: var(--color-gold-dark);
+    outline: 2px solid rgba(194, 154, 83, 0.25);
 }
 
 .account-settings-actions {

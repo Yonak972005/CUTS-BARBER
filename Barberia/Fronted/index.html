@@ -45,7 +45,7 @@
 
     <!-- Estilos -->
     <link rel="stylesheet" href="reset.css">
-    <link rel="stylesheet" href="style_mobile.css?v=hero-booking-1">
+    <link rel="stylesheet" href="style_mobile.css?v=customer-appointments-2">
     <link rel="stylesheet" href="style_pc.css?v=barber-booking-1">
     <link rel="stylesheet" href="style_footer.css">
     <script defer src="/_vercel/speed-insights/script.js"></script>
@@ -285,6 +285,16 @@
         </div>
     </section>
 
+    <section class="customer-appointments section-wrap" id="own-appointments" aria-labelledby="own-appointments-title" hidden>
+        <div>
+            <p class="eyebrow">TUS CITAS</p>
+            <h2 id="own-appointments-title">Mis reservas</h2>
+        </div>
+        <p class="section-intro">Puedes reagendar o cancelar las citas pendientes o confirmadas antes de que comiencen.</p>
+        <p class="auth-message" id="own-appointments-message" role="status" aria-live="polite" hidden></p>
+        <div class="customer-appointment-list" id="own-appointments-list"></div>
+    </section>
+
     <section class="services section-wrap" id="servicios">
         <p class="eyebrow" data-content-key="servicios_eyebrow">CUIDADO Y ESTILO</p>
         <h2 data-content-key="servicios_titulo">Servicios de barbería</h2>
@@ -391,7 +401,7 @@
 </footer>
 
 <script src="api-config.js?v=production-config-1" defer></script>
-<script src="funcionalidades.js?v=push-notifications-1" defer></script>
+<script src="funcionalidades.js?v=customer-appointments-2" defer></script>
 <script>
     if (!['localhost', '127.0.0.1'].includes(window.location.hostname)) {
         window.va = window.va || function () {

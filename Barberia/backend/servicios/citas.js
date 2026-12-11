@@ -1,6 +1,6 @@
 async function finalizeCompletedAppointment(connection, appointmentId) {
     const [appointments] = await connection.execute(
-        `SELECT c.id_cita, c.id_usuario, c.id_empleado, c.id_servicio,
+        `SELECT c.id_cita, c.id_usuario, c.id_empleado, c.id_servicio, u.id_rol,
             c.fecha_hora, u.nombre AS cliente_nombre, e.nombre AS barbero_nombre,
             s.nombre AS servicio_nombre
         FROM citas c
@@ -13,32 +13,34 @@ async function finalizeCompletedAppointment(connection, appointmentId) {
     );
     const appointment = appointments[0];
     if (!appointment) {
-        throw new Error('No se encontró la cita completada para registrar su reseña.');
+        throw new Error('No se encontró la cita completada para procesar.');
     }
 
-    await connection.execute(
-        `UPDATE usuarios
-        SET ultimo_corte_en = GREATEST(COALESCE(ultimo_corte_en, ?), ?)
-        WHERE id_usuario = ?`,
-        [appointment.fecha_hora, appointment.fecha_hora, appointment.id_usuario]
-    );
-    await connection.execute(
-        `INSERT INTO resenas
-            (id_cita_origen, id_usuario, id_empleado, id_servicio,
-                cliente_nombre, barbero_nombre, servicio_nombre, fecha_corte)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-        ON DUPLICATE KEY UPDATE id_resena = id_resena`,
-        [
-            appointment.id_cita,
-            appointment.id_usuario,
-            appointment.id_empleado,
-            appointment.id_servicio,
-            appointment.cliente_nombre,
-            appointment.barbero_nombre,
-            appointment.servicio_nombre,
-            appointment.fecha_hora
-        ]
-    );
+    if (Number(appointment.id_rol) === 4) {
+        await connection.execute(
+            `UPDATE usuarios
+            SET ultimo_corte_en = GREATEST(COALESCE(ultimo_corte_en, ?), ?)
+            WHERE id_usuario = ?`,
+            [appointment.fecha_hora, appointment.fecha_hora, appointment.id_usuario]
+        );
+        await connection.execute(
+            `INSERT INTO resenas
+                (id_cita_origen, id_usuario, id_empleado, id_servicio,
+                    cliente_nombre, barbero_nombre, servicio_nombre, fecha_corte)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            ON DUPLICATE KEY UPDATE id_resena = id_resena`,
+            [
+                appointment.id_cita,
+                appointment.id_usuario,
+                appointment.id_empleado,
+                appointment.id_servicio,
+                appointment.cliente_nombre,
+                appointment.barbero_nombre,
+                appointment.servicio_nombre,
+                appointment.fecha_hora
+            ]
+        );
+    }
     const [deleted] = await connection.execute(
         `DELETE FROM citas
         WHERE id_cita = ? AND estado = 'COMPLETADA'`,

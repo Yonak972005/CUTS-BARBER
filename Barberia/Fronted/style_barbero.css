@@ -25,13 +25,9 @@
 }
 
 .admin-message {
-    position: fixed;
-    right: 24px;
-    bottom: 24px;
-    z-index: 1000;
-    width: max-content;
-    max-width: min(420px, calc(100vw - 32px));
-    margin: 0;
+    width: fit-content;
+    max-width: 100%;
+    margin: 0 0 18px auto;
     box-shadow: 0 8px 24px rgb(0 0 0 / 18%);
 }
 
@@ -80,6 +76,40 @@
     accent-color: var(--admin-gold);
 }
 
+.barber-blocks-section {
+    display: grid;
+    gap: 14px;
+}
+
+.barber-block-form {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.barber-block-list {
+    display: grid;
+    gap: 10px;
+}
+
+.barber-block-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    padding: 12px;
+    border: 1px solid var(--admin-line);
+    border-radius: 7px;
+    background: #fffefa;
+}
+
+.barber-block-time {
+    color: var(--admin-muted);
+    font-size: 14px;
+}
+
+.barber-block-empty {
+    color: var(--admin-muted);
+}
+
 .barber-appointments-section {
     margin-top: 32px;
 }
@@ -97,6 +127,19 @@
         grid-column: 1 / -1;
     }
 
+    .barber-block-form {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .barber-block-item {
+        align-items: stretch;
+        flex-direction: column;
+    }
+
+    .barber-block-item .admin-action-button {
+        width: 100%;
+    }
+
     .admin-header,
     .admin-user {
         align-items: flex-start;
@@ -104,8 +147,6 @@
     }
 
     .admin-message {
-        right: 16px;
-        bottom: 16px;
-        max-width: calc(100vw - 32px);
+        max-width: 100%;
     }
 }

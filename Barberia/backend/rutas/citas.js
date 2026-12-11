@@ -15,6 +15,19 @@ function validId(value) {
     return Number.isInteger(id) && id > 0 ? id : null;
 }
 
+const reservationRoles = new Set(['BARBERO', 'CLIENTE', 'SUPERADMIN']);
+
+function canManageOwnReservations(user) {
+    return reservationRoles.has(user.rol);
+}
+
+function canChangeAppointment(appointment) {
+    const start = parseDateTime(appointment.fecha_hora);
+    return ['PENDIENTE', 'CONFIRMADA'].includes(appointment.estado) &&
+        start &&
+        start.timestamp > Date.now();
+}
+
 router.get('/disponibilidad', async (req, res) => {
     const idServicio = validId(req.query.servicioId);
     const idEmpleado = validId(req.query.barberoId);
@@ -39,6 +52,31 @@ router.get('/disponibilidad', async (req, res) => {
 });
 
 router.use(autenticar);
+
+router.get('/mis-reservas', async (req, res) => {
+    if (!canManageOwnReservations(req.usuario)) {
+        return res.status(403).json({ mensaje: 'Esta cuenta no puede consultar reservas propias.' });
+    }
+
+    try {
+        const [appointments] = await db.execute(
+            `SELECT c.id_cita, c.id_servicio, c.id_empleado,
+                DATE_FORMAT(c.fecha_hora, '%Y-%m-%dT%H:%i:%s-05:00') AS fecha_hora,
+                c.estado, c.duracion_minutos,
+                s.nombre AS servicio, e.nombre AS barbero
+            FROM citas c
+            INNER JOIN servicios s ON s.id_servicio = c.id_servicio
+            INNER JOIN empleados e ON e.id_empleado = c.id_empleado
+            WHERE c.id_usuario = ?
+            ORDER BY c.fecha_hora DESC`,
+            [req.usuario.id_usuario]
+        );
+        res.json(appointments);
+    } catch (error) {
+        console.error('Error al consultar las reservas propias:', error);
+        res.status(500).json({ mensaje: 'No se pudieron consultar tus reservas.' });
+    }
+});
 
 router.get('/', async (req, res) => {
     try {
@@ -107,9 +145,166 @@ router.get('/recordatorios', async (req, res) => {
     }
 });
 
+router.patch('/:id/cancelar', async (req, res) => {
+    const appointmentId = validId(req.params.id);
+    if (!appointmentId) {
+        return res.status(400).json({ mensaje: 'La cita seleccionada no es válida.' });
+    }
+    if (!canManageOwnReservations(req.usuario)) {
+        return res.status(403).json({ mensaje: 'Esta cuenta no puede cancelar reservas.' });
+    }
+
+    let connection;
+    try {
+        connection = await db.getConnection();
+        await connection.beginTransaction();
+        const [appointments] = await connection.execute(
+            `SELECT estado,
+                DATE_FORMAT(fecha_hora, '%Y-%m-%dT%H:%i') AS fecha_hora
+            FROM citas
+            WHERE id_cita = ? AND id_usuario = ?
+            LIMIT 1 FOR UPDATE`,
+            [appointmentId, req.usuario.id_usuario]
+        );
+        if (!appointments.length) {
+            await connection.rollback();
+            return res.status(404).json({ mensaje: 'La cita no existe en tus reservas.' });
+        }
+        if (!canChangeAppointment(appointments[0])) {
+            await connection.rollback();
+            return res.status(409).json({
+                mensaje: 'Solo puedes cancelar citas pendientes o confirmadas que aún no hayan comenzado.'
+            });
+        }
+
+        await connection.execute(
+            `UPDATE citas SET estado = 'CANCELADA'
+            WHERE id_cita = ? AND id_usuario = ?
+                AND estado IN ('PENDIENTE', 'CONFIRMADA')`,
+            [appointmentId, req.usuario.id_usuario]
+        );
+        await connection.commit();
+        res.json({ mensaje: 'Cita cancelada correctamente.' });
+    } catch (error) {
+        if (connection) {
+            await connection.rollback();
+        }
+        console.error('Error al cancelar una reserva:', error);
+        res.status(500).json({ mensaje: 'No se pudo cancelar la cita.' });
+    } finally {
+        if (connection) {
+            connection.release();
+        }
+    }
+});
+
+router.patch('/:id/reagendar', async (req, res) => {
+    const appointmentId = validId(req.params.id);
+    const newStart = parseDateTime(req.body?.fecha_hora);
+    if (!appointmentId || !newStart) {
+        return res.status(400).json({
+            mensaje: 'Selecciona una cita y un nuevo horario válidos.'
+        });
+    }
+    if (!canManageOwnReservations(req.usuario)) {
+        return res.status(403).json({ mensaje: 'Esta cuenta no puede reagendar reservas.' });
+    }
+    if (newStart.timestamp <= Date.now()) {
+        return res.status(400).json({ mensaje: 'El nuevo horario debe estar en el futuro.' });
+    }
+
+    let connection;
+    try {
+        connection = await db.getConnection();
+        await connection.beginTransaction();
+        const [appointments] = await connection.execute(
+            `SELECT id_servicio, id_empleado, estado,
+                DATE_FORMAT(fecha_hora, '%Y-%m-%dT%H:%i') AS fecha_hora
+            FROM citas
+            WHERE id_cita = ? AND id_usuario = ?
+            LIMIT 1 FOR UPDATE`,
+            [appointmentId, req.usuario.id_usuario]
+        );
+        if (!appointments.length) {
+            await connection.rollback();
+            return res.status(404).json({ mensaje: 'La cita no existe en tus reservas.' });
+        }
+        const appointment = appointments[0];
+        if (!canChangeAppointment(appointment)) {
+            await connection.rollback();
+            return res.status(409).json({
+                mensaje: 'Solo puedes reagendar citas pendientes o confirmadas que aún no hayan comenzado.'
+            });
+        }
+
+        const [employees] = await connection.execute(
+            `SELECT id_empleado FROM empleados
+            WHERE id_empleado = ? AND activo = 1
+            LIMIT 1 FOR UPDATE`,
+            [appointment.id_empleado]
+        );
+        if (!employees.length) {
+            await connection.rollback();
+            return res.status(409).json({ mensaje: 'El barbero ya no está disponible.' });
+        }
+        if (req.usuario.rol === 'BARBERO') {
+            const [ownEmployees] = await connection.execute(
+                `SELECT id_empleado FROM empleados
+                WHERE id_usuario = ? AND activo = 1
+                LIMIT 1`,
+                [req.usuario.id_usuario]
+            );
+            if (
+                !ownEmployees.length ||
+                Number(ownEmployees[0].id_empleado) === Number(appointment.id_empleado)
+            ) {
+                await connection.rollback();
+                return res.status(403).json({
+                    mensaje: 'Debes mantener la cita con otro barbero.'
+                });
+            }
+        }
+
+        const duration = await assertSlotAvailable(connection, {
+            id_servicio: appointment.id_servicio,
+            id_empleado: appointment.id_empleado,
+            fecha_hora: newStart.value,
+            excluir_cita_id: appointmentId
+        });
+        await connection.execute(
+            `UPDATE citas
+            SET fecha_hora = ?, duracion_minutos = ?
+            WHERE id_cita = ? AND id_usuario = ?`,
+            [
+                `${newStart.value.replace('T', ' ')}:00`,
+                duration,
+                appointmentId,
+                req.usuario.id_usuario
+            ]
+        );
+        await connection.commit();
+        res.json({ mensaje: 'Cita reagendada correctamente.' });
+    } catch (error) {
+        if (connection) {
+            await connection.rollback();
+        }
+        if (error instanceof AgendaValidationError) {
+            return res.status(409).json({ mensaje: error.message });
+        }
+        console.error('Error al reagendar una reserva:', error);
+        res.status(500).json({ mensaje: 'No se pudo reagendar la cita.' });
+    } finally {
+        if (connection) {
+            connection.release();
+        }
+    }
+});
+
 router.post('/', async (req, res) => {
-    if (req.usuario.rol !== 'CLIENTE') {
-        return res.status(403).json({ mensaje: 'Solo los clientes pueden reservar una cita.' });
+    if (!canManageOwnReservations(req.usuario)) {
+        return res.status(403).json({
+            mensaje: 'Esta cuenta no puede reservar una cita.'
+        });
     }
 
     const idServicio = validId(req.body?.id_servicio);
@@ -132,11 +327,33 @@ router.post('/', async (req, res) => {
             return res.status(400).json({ mensaje: 'El barbero ya no está disponible.' });
         }
 
-        const [customers] = await connection.execute(
-            'SELECT id_usuario FROM usuarios WHERE id_usuario = ? AND id_rol = 4 AND estado = 1',
-            [req.usuario.id_usuario]
+        if (req.usuario.rol === 'BARBERO') {
+            const [ownEmployees] = await connection.execute(
+                `SELECT id_empleado FROM empleados
+                WHERE id_usuario = ? AND activo = 1
+                LIMIT 1`,
+                [req.usuario.id_usuario]
+            );
+            if (!ownEmployees.length) {
+                await connection.rollback();
+                return res.status(403).json({
+                    mensaje: 'Tu cuenta no tiene un perfil de barbero activo.'
+                });
+            }
+            if (Number(ownEmployees[0].id_empleado) === idEmpleado) {
+                await connection.rollback();
+                return res.status(400).json({
+                    mensaje: 'Debes elegir a otro barbero para reservar.'
+                });
+            }
+        }
+
+        const [bookers] = await connection.execute(
+            `SELECT id_usuario FROM usuarios
+            WHERE id_usuario = ? AND id_rol = ? AND estado = 1`,
+            [req.usuario.id_usuario, req.usuario.id_rol]
         );
-        if (!customers.length) {
+        if (!bookers.length) {
             await connection.rollback();
             return res.status(403).json({ mensaje: 'La cuenta no puede reservar citas.' });
         }

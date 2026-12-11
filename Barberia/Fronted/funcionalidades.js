@@ -17,6 +17,9 @@ const recoveryForm = document.querySelector('#recovery-form');
 const resetForm = document.querySelector('#reset-form');
 const reactivationForm = document.querySelector('#reactivation-form');
 const accountView = document.querySelector('#account-view');
+const ownAppointmentsSection = document.querySelector('#own-appointments');
+const ownAppointmentsMessage = document.querySelector('#own-appointments-message');
+const ownAppointmentsList = document.querySelector('#own-appointments-list');
 const adminPanelButton = document.querySelector('#admin-panel-button');
 const barberPanelButton = document.querySelector('#barber-panel-button');
 const enableNotificationsButton = document.querySelector('#enable-notifications-button');
@@ -50,6 +53,7 @@ const initialButtonContent = authButton.innerHTML;
 
 let currentUser = null;
 let publicEmployees = [];
+let publicStaffLoaded = false;
 let availabilityRequestId = 0;
 let passwordResetToken = null;
 let accountReactivationToken = null;
@@ -107,8 +111,15 @@ function hideAccountSettings() {
 }
 
 function showLoginForm() {
+    const wasBarber = Number(currentUser?.id_rol) === 3;
     currentUser = null;
+    ownAppointmentsSection.hidden = true;
+    ownAppointmentsList.replaceChildren();
+    setOwnAppointmentsMessage('', '');
     updateBookingAccess();
+    if (wasBarber && publicStaffLoaded) {
+        loadPublicStaff();
+    }
     passwordResetToken = null;
     authTitle.textContent = 'Iniciar sesión';
     loginForm.hidden = false;
@@ -190,8 +201,17 @@ function showAccount(user) {
     accountEmail.textContent = user.email || 'No registrado';
     accountPhone.textContent = user.telefono || 'No registrado';
     setMessage('', '');
+    ownAppointmentsSection.hidden = ![1, 3, 4].includes(Number(user.id_rol));
+    if (!ownAppointmentsSection.hidden) {
+        loadOwnAppointments().catch((error) => {
+            setOwnAppointmentsMessage(error.message, 'error');
+        });
+    }
     updateBookingAccess();
     updateNotificationSettings();
+    if (Number(user.id_rol) === 3 && publicStaffLoaded) {
+        loadPublicStaff();
+    }
     if (Number(user.id_rol) === 4) {
         loadPendingReviews();
         pollAppointmentNotifications();
@@ -201,6 +221,9 @@ function showAccount(user) {
 function restoreAuthButton() {
     authButton.innerHTML = initialButtonContent;
     authButton.setAttribute('aria-label', 'Iniciar sesión o registrarse');
+    ownAppointmentsSection.hidden = true;
+    ownAppointmentsList.replaceChildren();
+    setOwnAppointmentsMessage('', '');
     adminPanelButton.hidden = true;
     barberPanelButton.hidden = true;
     enableNotificationsButton.hidden = true;
@@ -319,6 +342,228 @@ async function protectedApiRequest(path, options) {
         throw new Error(result.mensaje || 'No se pudo completar la solicitud.');
     }
     return result;
+}
+
+function setOwnAppointmentsMessage(text, state) {
+    ownAppointmentsMessage.textContent = text;
+    ownAppointmentsMessage.dataset.state = state || '';
+    ownAppointmentsMessage.hidden = !text;
+}
+
+function isEditableAppointment(appointment) {
+    return ['PENDIENTE', 'CONFIRMADA'].includes(appointment.estado) &&
+        new Date(appointment.fecha_hora).getTime() > Date.now();
+}
+
+function renderOwnAppointments(appointments) {
+    ownAppointmentsList.replaceChildren();
+    if (!appointments.length) {
+        const emptyMessage = document.createElement('p');
+        emptyMessage.className = 'auth-hint';
+        emptyMessage.textContent = 'No tienes reservas registradas.';
+        ownAppointmentsList.append(emptyMessage);
+        return;
+    }
+
+    appointments.forEach((appointment) => {
+        const card = document.createElement('article');
+        card.className = 'customer-appointment';
+
+        const title = document.createElement('h5');
+        title.className = 'customer-appointment-title';
+        title.textContent = appointment.servicio;
+
+        const date = document.createElement('p');
+        date.className = 'customer-appointment-detail';
+        date.textContent = new Date(appointment.fecha_hora).toLocaleString('es-CO', {
+            timeZone: 'America/Bogota',
+            dateStyle: 'medium',
+            timeStyle: 'short'
+        });
+
+        const barber = document.createElement('p');
+        barber.className = 'customer-appointment-detail';
+        barber.textContent = `Barbero: ${appointment.barbero}`;
+
+        const status = document.createElement('p');
+        status.className = `customer-appointment-status ${appointment.estado.toLowerCase()}`;
+        const statusLabels = {
+            PENDIENTE: 'Pendiente',
+            CONFIRMADA: 'Confirmada',
+            COMPLETADA: 'Completada',
+            CANCELADA: 'Cancelada'
+        };
+        status.textContent = `Estado: ${statusLabels[appointment.estado] || appointment.estado}`;
+
+        const details = document.createElement('div');
+        details.append(date, barber, status);
+        card.append(title, details);
+
+        if (isEditableAppointment(appointment)) {
+            const actions = document.createElement('div');
+            actions.className = 'customer-appointment-actions';
+
+            const rescheduleButton = document.createElement('button');
+            rescheduleButton.type = 'button';
+            rescheduleButton.className = 'appointment-action-button';
+            rescheduleButton.textContent = 'Reagendar';
+            rescheduleButton.addEventListener('click', () => {
+                showRescheduleForm(appointment, card);
+            });
+
+            const cancelButton = document.createElement('button');
+            cancelButton.type = 'button';
+            cancelButton.className = 'appointment-action-button cancel';
+            cancelButton.textContent = 'Cancelar';
+            cancelButton.addEventListener('click', () => cancelOwnAppointment(appointment.id_cita));
+
+            actions.append(rescheduleButton, cancelButton);
+            card.append(actions);
+        }
+
+        ownAppointmentsList.append(card);
+    });
+}
+
+async function loadOwnAppointments() {
+    setOwnAppointmentsMessage('Cargando tus reservas…', 'info');
+    const appointments = await protectedApiRequest('/citas/mis-reservas');
+    if (!Array.isArray(appointments)) {
+        throw new Error('El servidor devolvió una lista de reservas inválida.');
+    }
+    renderOwnAppointments(appointments);
+    setOwnAppointmentsMessage('', '');
+}
+
+async function cancelOwnAppointment(id) {
+    if (!window.confirm('¿Cancelar esta cita?')) {
+        return;
+    }
+    try {
+        const result = await protectedApiRequest(`/citas/${id}/cancelar`, {
+            method: 'PATCH'
+        });
+        localStorage.removeItem(`cutsbarber.reminder.${id}`);
+        await loadOwnAppointments();
+        setOwnAppointmentsMessage(result.mensaje, 'success');
+    } catch (error) {
+        setOwnAppointmentsMessage(error.message, 'error');
+    }
+}
+
+function showRescheduleForm(appointment, card) {
+    ownAppointmentsList.querySelectorAll('.appointment-reschedule-form').forEach((form) => {
+        form.remove();
+    });
+
+    const form = document.createElement('form');
+    form.className = 'appointment-reschedule-form';
+
+    const dateLabel = document.createElement('label');
+    dateLabel.textContent = 'Nueva fecha';
+    const dateInput = document.createElement('input');
+    dateInput.type = 'date';
+    dateInput.min = localDateString(new Date());
+    dateInput.value = appointment.fecha_hora.slice(0, 10);
+    dateInput.required = true;
+    dateLabel.append(dateInput);
+
+    const timeLabel = document.createElement('label');
+    timeLabel.textContent = 'Nuevo horario';
+    const timeSelect = document.createElement('select');
+    timeSelect.required = true;
+    timeSelect.disabled = true;
+    timeSelect.add(new Option('Selecciona una fecha primero', ''));
+    timeLabel.append(timeSelect);
+
+    const actions = document.createElement('div');
+    actions.className = 'appointment-reschedule-actions';
+    const saveButton = document.createElement('button');
+    saveButton.type = 'submit';
+    saveButton.className = 'appointment-action-button';
+    saveButton.textContent = 'Guardar cambio';
+    saveButton.disabled = true;
+    const closeButton = document.createElement('button');
+    closeButton.type = 'button';
+    closeButton.className = 'appointment-action-button cancel';
+    closeButton.textContent = 'Cerrar';
+    closeButton.addEventListener('click', () => form.remove());
+    actions.append(saveButton, closeButton);
+    form.append(dateLabel, timeLabel, actions);
+    card.append(form);
+
+    let requestId = 0;
+    async function loadAvailableTimes() {
+        const currentRequestId = ++requestId;
+        const fecha = dateInput.value;
+        saveButton.disabled = true;
+        timeSelect.disabled = true;
+        timeSelect.replaceChildren(new Option('Consultando horarios…', ''));
+        if (!fecha) {
+            timeSelect.replaceChildren(new Option('Selecciona una fecha primero', ''));
+            return;
+        }
+
+        const query = new URLSearchParams({
+            servicioId: appointment.id_servicio,
+            barberoId: appointment.id_empleado,
+            fecha
+        });
+        try {
+            const result = await protectedApiRequest(`/citas/disponibilidad?${query}`);
+            if (currentRequestId !== requestId) {
+                return;
+            }
+            if (!Array.isArray(result.horarios)) {
+                throw new Error('El servidor devolvió horarios inválidos.');
+            }
+            timeSelect.replaceChildren(new Option(
+                result.horarios.length ? 'Selecciona una hora' : 'No hay horarios disponibles',
+                ''
+            ));
+            result.horarios.forEach((time) => {
+                timeSelect.add(new Option(
+                    `${time} — ${result.duracion_minutos} min`,
+                    `${fecha}T${time}`
+                ));
+            });
+            timeSelect.disabled = result.horarios.length === 0;
+        } catch (error) {
+            if (currentRequestId !== requestId) {
+                return;
+            }
+            timeSelect.replaceChildren(new Option('No se pudo consultar', ''));
+            setOwnAppointmentsMessage(error.message, 'error');
+        }
+    }
+
+    dateInput.addEventListener('change', loadAvailableTimes);
+    timeSelect.addEventListener('change', () => {
+        saveButton.disabled = !timeSelect.value;
+    });
+    form.addEventListener('submit', async (event) => {
+        event.preventDefault();
+        if (!timeSelect.value) {
+            return;
+        }
+        saveButton.disabled = true;
+        try {
+            const result = await protectedApiRequest(
+                `/citas/${appointment.id_cita}/reagendar`,
+                {
+                    method: 'PATCH',
+                    body: JSON.stringify({ fecha_hora: timeSelect.value })
+                }
+            );
+            localStorage.removeItem(`cutsbarber.reminder.${appointment.id_cita}`);
+            await loadOwnAppointments();
+            setOwnAppointmentsMessage(result.mensaje, 'success');
+        } catch (error) {
+            setOwnAppointmentsMessage(error.message, 'error');
+            saveButton.disabled = false;
+        }
+    });
+    loadAvailableTimes();
 }
 
 async function loadPendingReviews() {
@@ -499,7 +744,20 @@ async function loadPublicStaff() {
             throw new Error('El servidor devolvió una lista de barberos inválida.');
         }
 
-        publicEmployees = employees;
+        let visibleEmployees = employees;
+        if (Number(currentUser?.id_rol) === 3) {
+            try {
+                const profile = await protectedApiRequest('/barberos/me');
+                const ownEmployeeId = Number(profile.id_empleado);
+                visibleEmployees = employees.filter(
+                    (employee) => Number(employee.id_empleado) !== ownEmployeeId
+                );
+            } catch (error) {
+                console.error('No se pudo identificar al barbero de la sesión:', error);
+            }
+        }
+
+        publicEmployees = visibleEmployees;
         const section = document.querySelector('#barberos');
         const grid = document.querySelector('#staff-grid');
         const currency = new Intl.NumberFormat('es-CO', {
@@ -507,7 +765,7 @@ async function loadPublicStaff() {
             currency: 'COP',
             maximumFractionDigits: 0
         });
-        const cards = employees.map((employee) => {
+        const cards = visibleEmployees.map((employee) => {
             const card = document.createElement('article');
             card.className = 'staff-card';
             if (employee.foto_url) {
@@ -575,8 +833,9 @@ async function loadPublicStaff() {
             return card;
         });
         grid.replaceChildren(...cards);
-        section.hidden = employees.length === 0;
+        section.hidden = visibleEmployees.length === 0;
         populateBookingBarbers();
+        publicStaffLoaded = true;
     } catch (error) {
         console.error('No se pudieron cargar los barberos publicados:', error);
     }
@@ -609,20 +868,23 @@ function setBookingMessage(message, state) {
 }
 
 function updateBookingAccess() {
-    const isCustomer = Number(currentUser?.id_rol) === 4;
+    const roleId = Number(currentUser?.id_rol);
+    const canBookForSelf = [1, 3, 4].includes(roleId);
     const hint = document.querySelector('#booking-auth-hint');
-    hint.textContent = isCustomer
-        ? 'Elige un servicio, barbero y hora disponible para reservar. Los horarios se ofrecen cada 15 minutos.'
+    hint.textContent = canBookForSelf
+        ? roleId === 3
+            ? 'Elige un servicio, compañero y horario; no puedes reservar contigo mismo.'
+            : 'Elige un servicio, barbero y hora disponible para reservar a nombre de tu cuenta.'
         : !currentUser
             ? 'Elige el servicio y horario; al reservar te pediremos iniciar sesión o crear una cuenta.'
-            : 'Solo las cuentas de cliente pueden reservar. Cierra sesión e inicia con una cuenta de cliente.';
+            : 'Solo clientes, barberos y superadmin pueden reservar desde aquí.';
     const hasAppointmentDetails =
         Boolean(bookingForm.elements.id_servicio.value) &&
         Boolean(bookingForm.elements.id_empleado.value) &&
         Boolean(bookingForm.elements.fecha.value) &&
         Boolean(bookingForm.elements.hora.value);
     bookingForm.querySelector('.booking-submit').disabled =
-        !hasAppointmentDetails || (Boolean(currentUser) && !isCustomer);
+        !hasAppointmentDetails || (Boolean(currentUser) && !canBookForSelf);
 }
 
 function populateBookingBarbers() {
@@ -641,7 +903,9 @@ function populateBookingBarbers() {
     });
     select.disabled = !serviceId || eligibleEmployees.length === 0;
     if (serviceId && eligibleEmployees.length === 0) {
-        select.options[0].textContent = 'No hay barberos asignados a este servicio';
+        select.options[0].textContent = Number(currentUser?.id_rol) === 3
+            ? 'No hay compañeros asignados a este servicio'
+            : 'No hay barberos asignados a este servicio';
     }
 
     bookingForm.elements.hora.replaceChildren(new Option(
@@ -747,8 +1011,8 @@ bookingForm.addEventListener('submit', async (event) => {
         return;
     }
 
-    if (Number(currentUser.id_rol) !== 4) {
-        setBookingMessage('Solo las cuentas de cliente pueden reservar.', 'error');
+    if (![1, 3, 4].includes(Number(currentUser.id_rol))) {
+        setBookingMessage('Solo clientes, barberos y superadmin pueden reservar desde aquí.', 'error');
         return;
     }
 
@@ -1119,7 +1383,8 @@ loginForm.addEventListener('submit', (event) => {
         sessionStorage.setItem(AUTH_TOKEN_KEY, result.token);
         sessionStorage.setItem(AUTH_USER_KEY, JSON.stringify(result.usuario));
         showAccount(result.usuario);
-        setMessage(result.mensaje || 'Inicio de sesión exitoso.', 'success');
+        authDialog.close();
+        showToast(result.mensaje || 'Inicio de sesión exitoso.');
     });
 });
 
@@ -1196,7 +1461,8 @@ registerForm.addEventListener('submit', (event) => {
         sessionStorage.setItem(AUTH_USER_KEY, JSON.stringify(result.usuario));
         registerForm.reset();
         showAccount(result.usuario);
-        setMessage(result.mensaje || 'Cuenta creada. Ya puedes reservar tu cita.', 'success');
+        authDialog.close();
+        showToast(result.mensaje || 'Cuenta creada. Ya puedes reservar tu cita.');
     });
 });
 
@@ -1245,11 +1511,15 @@ resetForm.addEventListener('submit', (event) => {
 });
 
 document.querySelector('#logout-button').addEventListener('click', () => {
+    const wasBarber = Number(currentUser?.id_rol) === 3;
     sessionStorage.removeItem(AUTH_TOKEN_KEY);
     sessionStorage.removeItem(AUTH_USER_KEY);
     hideAccountSettings();
     hideDeleteAccountPanel();
     currentUser = null;
+    if (wasBarber && publicStaffLoaded) {
+        loadPublicStaff();
+    }
     if (reviewDialog.open) {
         reviewDialog.close();
     }
@@ -1310,7 +1580,11 @@ deleteAccountButton.addEventListener('click', async () => {
         sessionStorage.removeItem(AUTH_TOKEN_KEY);
         sessionStorage.removeItem(AUTH_USER_KEY);
         hideDeleteAccountPanel();
+        const wasBarber = Number(currentUser?.id_rol) === 3;
         currentUser = null;
+        if (wasBarber && publicStaffLoaded) {
+            loadPublicStaff();
+        }
         restoreAuthButton();
         showLoginForm();
         setMessage(result.mensaje || 'Tu cuenta fue eliminada.', 'success');
