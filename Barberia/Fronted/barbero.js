@@ -9,11 +9,19 @@ const scheduleList = document.querySelector('#barber-day-list');
 const appointmentsBody = document.querySelector('#barber-appointments');
 const blockForm = document.querySelector('#barber-block-form');
 const blockList = document.querySelector('#barber-block-list');
+const blockDateInput = blockForm.elements.fecha;
+const blockHourList = document.querySelector('#barber-hour-list');
+const blockHourHint = document.querySelector('#barber-hour-hint');
+const blockSelectionCount = document.querySelector('#barber-block-selection-count');
 const descriptionForm = document.querySelector('#barber-description-form');
 const descriptionInput = document.querySelector('#barber-description');
 const message = document.querySelector('#barber-message');
 const menuToggle = document.querySelector('#barber-menu-toggle');
 const sidebar = document.querySelector('.admin-sidebar');
+let barberSchedules = [];
+let barberAppointments = [];
+let barberBlocks = [];
+let barberBlocksLoaded = false;
 
 function getStoredUser() {
     try {
@@ -122,6 +130,129 @@ function buildScheduleRows(schedules) {
         row.append(toggleLabel, startLabel, endLabel);
         scheduleList.append(row);
     });
+}
+
+function timeToMinutes(value) {
+    const [hours, minutes] = String(value).slice(0, 5).split(':').map(Number);
+    return hours * 60 + minutes;
+}
+
+function formatTime(minutes) {
+    return `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`;
+}
+
+function weekdayForDate(value) {
+    const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+    if (!match) {
+        return null;
+    }
+    const [, year, month, day] = match.map(Number);
+    const date = new Date(Date.UTC(year, month - 1, day));
+    if (
+        date.getUTCFullYear() !== year ||
+        date.getUTCMonth() !== month - 1 ||
+        date.getUTCDate() !== day
+    ) {
+        return null;
+    }
+    return date.getUTCDay();
+}
+
+function updateBlockSelection() {
+    const selectedCount = blockHourList.querySelectorAll('input[name="horas"]:checked').length;
+    blockSelectionCount.textContent =
+        `${selectedCount} hora${selectedCount === 1 ? '' : 's'} seleccionada${selectedCount === 1 ? '' : 's'}`;
+    blockForm.querySelector('[type="submit"]').disabled =
+        selectedCount === 0 || !barberBlocksLoaded;
+}
+
+function renderHourlyOptions() {
+    blockHourList.replaceChildren();
+    const fecha = blockDateInput.value;
+    const weekday = weekdayForDate(fecha);
+
+    if (weekday === null) {
+        blockHourHint.textContent = 'Selecciona una fecha válida.';
+        updateBlockSelection();
+        return;
+    }
+    if (!barberBlocksLoaded) {
+        blockHourHint.textContent = 'No se pudieron consultar los bloqueos; vuelve a cargar el panel antes de seleccionar horas.';
+        updateBlockSelection();
+        return;
+    }
+
+    const schedule = barberSchedules.find((item) => Number(item.dia_semana) === weekday);
+    if (!schedule) {
+        blockHourHint.textContent = 'No tienes horario de trabajo configurado para este día.';
+        updateBlockSelection();
+        return;
+    }
+
+    const startOfShift = timeToMinutes(schedule.hora_inicio);
+    const endOfShift = timeToMinutes(schedule.hora_fin);
+    const slotLength = 60;
+    let slotCount = 0;
+
+    for (let start = startOfShift; start + slotLength <= endOfShift; start += slotLength) {
+        slotCount += 1;
+        const end = start + slotLength;
+        const horaInicio = formatTime(start);
+        const horaFin = formatTime(end);
+        const slotStart = Date.parse(`${fecha}T${horaInicio}:00-05:00`);
+        const slotEnd = Date.parse(`${fecha}T${horaFin}:00-05:00`);
+        const isPast = slotStart <= Date.now();
+        const hasBlock = barberBlocks.some((block) =>
+            block.fecha === fecha &&
+            timeToMinutes(block.hora_inicio) < end &&
+            timeToMinutes(block.hora_fin) > start
+        );
+        const hasAppointment = barberAppointments.some((appointment) => {
+            if (appointment.estado === 'CANCELADA' || !appointment.fecha_hora.startsWith(fecha)) {
+                return false;
+            }
+            const appointmentStart = Date.parse(appointment.fecha_hora);
+            const appointmentEnd = appointmentStart + Number(appointment.duracion_minutos) * 60000;
+            return appointmentStart < slotEnd && appointmentEnd > slotStart;
+        });
+
+        const reason = isPast
+            ? 'Hora pasada'
+            : hasBlock
+                ? 'Ya bloqueada'
+                : hasAppointment
+                    ? 'Cita agendada'
+                    : '';
+        const option = document.createElement('label');
+        option.className = 'barber-hour-option';
+        if (reason) {
+            option.classList.add('is-unavailable');
+        }
+
+        const checkbox = document.createElement('input');
+        checkbox.type = 'checkbox';
+        checkbox.name = 'horas';
+        checkbox.value = horaInicio;
+        checkbox.disabled = Boolean(reason);
+        checkbox.addEventListener('change', () => {
+            option.classList.toggle('is-selected', checkbox.checked);
+            updateBlockSelection();
+        });
+
+        const details = document.createElement('span');
+        const range = document.createElement('strong');
+        range.textContent = `${horaInicio} - ${horaFin}`;
+        const status = document.createElement('small');
+        status.textContent = reason || 'Disponible';
+        details.append(range, status);
+        option.append(checkbox, details);
+        blockHourList.append(option);
+    }
+
+    blockHourHint.textContent = slotCount
+        ? 'Selecciona una o más horas completas que quieras reservar para ti.'
+        : 'No hay bloques completos de una hora dentro de tu horario para este día.';
+    updateBlockSelection();
 }
 
 function formatAppointmentDate(value) {
@@ -313,17 +444,24 @@ async function loadBarberData() {
         photo.alt = `Foto de ${profile.nombre}`;
         photo.hidden = false;
     }
-    buildScheduleRows(profile.horarios || []);
-    renderAppointments(appointments);
+    barberSchedules = profile.horarios || [];
+    barberAppointments = appointments;
+    buildScheduleRows(barberSchedules);
+    renderAppointments(barberAppointments);
     renderReviews(reviews);
     try {
         const blocks = await barberRequest('/bloqueos');
         if (!Array.isArray(blocks)) {
             throw new Error('El servidor devolvió una lista inválida.');
         }
+        barberBlocks = blocks;
+        barberBlocksLoaded = true;
         renderBlocks(blocks);
+        renderHourlyOptions();
     } catch (error) {
+        barberBlocksLoaded = false;
         renderBlockLoadError(error);
+        renderHourlyOptions();
     }
 }
 
@@ -358,26 +496,35 @@ descriptionForm.addEventListener('submit', async (event) => {
     }
 });
 
-blockForm.elements.fecha.min = currentDateInBogota();
-blockForm.elements.fecha.value = blockForm.elements.fecha.min;
+blockDateInput.min = currentDateInBogota();
+blockDateInput.value = blockDateInput.min;
+blockDateInput.addEventListener('change', renderHourlyOptions);
 blockForm.addEventListener('submit', async (event) => {
     event.preventDefault();
     const submitButton = blockForm.querySelector('[type="submit"]');
+    const horas = Array.from(
+        blockHourList.querySelectorAll('input[name="horas"]:checked')
+    ).map((input) => input.value);
+    if (!horas.length || !barberBlocksLoaded) {
+        updateBlockSelection();
+        return;
+    }
+
     submitButton.disabled = true;
     try {
-        const values = Object.fromEntries(new FormData(blockForm).entries());
         const result = await barberRequest('/bloqueos', {
             method: 'POST',
-            body: JSON.stringify(values)
+            body: JSON.stringify({
+                fecha: blockDateInput.value,
+                horas
+            })
         });
-        blockForm.elements.hora_inicio.value = '';
-        blockForm.elements.hora_fin.value = '';
         await loadBarberData();
         setMessage(result.mensaje, 'success');
     } catch (error) {
         setMessage(error.message, 'error');
     } finally {
-        submitButton.disabled = false;
+        updateBlockSelection();
     }
 });
 

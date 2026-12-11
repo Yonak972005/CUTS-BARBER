@@ -11,7 +11,7 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Oswald:wght@500;600;700&family=Signika:wght@300..700&display=swap">
     <link rel="stylesheet" href="style_admin.css?v=barber-blocks-1">
-    <link rel="stylesheet" href="style_barbero.css?v=barber-blocks-2">
+    <link rel="stylesheet" href="style_barbero.css?v=barber-hours-1">
     <script defer src="/_vercel/speed-insights/script.js"></script>
 </head>
 <body class="admin-body">
@@ -108,19 +108,20 @@
                 </div>
                 <div class="barber-blocks-section">
                     <form class="admin-editor barber-block-form" id="barber-block-form">
-                        <h3>Bloquear un intervalo</h3>
+                        <h3>Seleccionar horas para bloquear</h3>
                         <p class="admin-help">Agrega una pausa o una salida puntual sin cambiar tu horario habitual. No se pueden bloquear citas ya reservadas.</p>
                         <label for="barber-block-date">Fecha
                             <input id="barber-block-date" name="fecha" type="date" required>
                         </label>
-                        <label for="barber-block-start">Desde
-                            <input id="barber-block-start" name="hora_inicio" type="time" required>
-                        </label>
-                        <label for="barber-block-end">Hasta
-                            <input id="barber-block-end" name="hora_fin" type="time" required>
-                        </label>
+                        <p class="admin-help" id="barber-hour-hint" role="status" aria-live="polite">
+                            Selecciona una fecha para ver las horas disponibles de tu horario semanal.
+                        </p>
+                        <div class="barber-hour-list" id="barber-hour-list" role="group" aria-label="Horas para bloquear"></div>
+                        <p class="barber-block-selection-count" id="barber-block-selection-count" role="status" aria-live="polite">
+                            0 horas seleccionadas
+                        </p>
                         <div class="admin-form-actions">
-                            <button class="admin-primary-button" type="submit">Bloquear horas</button>
+                            <button class="admin-primary-button" type="submit" disabled>Bloquear horas seleccionadas</button>
                         </div>
                     </form>
                     <div class="admin-panel-card barber-blocks-card">
@@ -168,6 +169,6 @@
         </main>
     </div>
     <script src="api-config.js?v=production-config-1" defer></script>
-    <script src="barbero.js?v=barber-blocks-2" defer></script>
+    <script src="barbero.js?v=barber-hours-1" defer></script>
 </body>
 </html>

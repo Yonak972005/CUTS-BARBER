@@ -7,6 +7,7 @@ const { v2: cloudinary } = require('cloudinary');
 const { autenticar, autorizarRoles } = require('../middleware/autenticacion');
 const { finalizeCompletedAppointment } = require('../servicios/citas');
 const { parseDateTime } = require('../servicios/agenda');
+const { validBlock, validHourlyBlocks } = require('../servicios/bloqueos');
 
 cloudinary.config({
     cloud_name: process.env.CLOUDINARY_CLOUD_NAME,
@@ -75,24 +76,6 @@ function validSchedule(values) {
     return schedules;
 }
 
-function validBlock(values) {
-    const fecha = typeof values?.fecha === 'string' ? values.fecha : '';
-    const horaInicio = typeof values?.hora_inicio === 'string' ? values.hora_inicio : '';
-    const horaFin = typeof values?.hora_fin === 'string' ? values.hora_fin : '';
-    const start = parseDateTime(`${fecha}T${horaInicio}`);
-    const end = parseDateTime(`${fecha}T${horaFin}`);
-    if (
-        !start ||
-        !end ||
-        horaInicio >= horaFin ||
-        start.timestamp <= Date.now()
-    ) {
-        return null;
-    }
-
-    return { fecha, hora_inicio: horaInicio, hora_fin: horaFin };
-}
-
 function currentDateInBogota() {
     const parts = new Intl.DateTimeFormat('en-CA', {
         timeZone: 'America/Bogota',
@@ -102,6 +85,10 @@ function currentDateInBogota() {
     }).formatToParts(new Date());
     const values = Object.fromEntries(parts.map((part) => [part.type, part.value]));
     return `${values.year}-${values.month}-${values.day}`;
+}
+
+function timeToMinutes(value) {
+    return Number(value.slice(0, 2)) * 60 + Number(value.slice(3, 5));
 }
 
 router.get('/me', async (req, res) => {
@@ -144,15 +131,23 @@ router.get('/bloqueos', async (req, res) => {
         res.json(blocks);
     } catch (error) {
         console.error('Error al consultar los bloqueos del barbero:', error);
+        if (error.code === 'ER_NO_SUCH_TABLE') {
+            return res.status(503).json({
+                mensaje: 'La base de datos aún no está preparada para los bloqueos. Ejecuta la migración 011_barber_schedule_blocks.sql.'
+            });
+        }
         res.status(500).json({ mensaje: 'No se pudieron consultar los bloqueos.' });
     }
 });
 
 router.post('/bloqueos', async (req, res) => {
-    const block = validBlock(req.body);
-    if (!block) {
+    const hourlySelection = Array.isArray(req.body?.horas);
+    const blocks = hourlySelection
+        ? validHourlyBlocks(req.body)
+        : [validBlock(req.body)].filter(Boolean);
+    if (!blocks || !blocks.length) {
         return res.status(400).json({
-            mensaje: 'Selecciona una fecha y un intervalo futuro válido.'
+            mensaje: 'Selecciona una fecha futura y una o más horas válidas.'
         });
     }
 
@@ -172,54 +167,95 @@ router.post('/bloqueos', async (req, res) => {
         }
 
         const employeeId = employees[0].id_empleado;
-        const startDateTime = `${block.fecha} ${block.hora_inicio}:00`;
-        const endDateTime = `${block.fecha} ${block.hora_fin}:00`;
-        const [existingBlocks] = await connection.execute(
-            `SELECT id_bloqueo FROM bloqueos_horarios
-            WHERE id_empleado = ? AND fecha = ?
-                AND hora_inicio < ? AND hora_fin > ?
-            LIMIT 1 FOR UPDATE`,
-            [employeeId, block.fecha, block.hora_fin, block.hora_inicio]
-        );
-        if (existingBlocks.length) {
-            await connection.rollback();
-            return res.status(409).json({
-                mensaje: 'Este intervalo se cruza con otro bloqueo existente.'
-            });
+
+        if (hourlySelection) {
+            const selectedDate = parseDateTime(`${blocks[0].fecha}T${blocks[0].hora_inicio}`);
+            const [schedules] = await connection.execute(
+                `SELECT TIME_FORMAT(hora_inicio, '%H:%i') AS hora_inicio,
+                    TIME_FORMAT(hora_fin, '%H:%i') AS hora_fin
+                FROM horarios_empleados
+                WHERE id_empleado = ? AND dia_semana = ?
+                LIMIT 1 FOR UPDATE`,
+                [employeeId, selectedDate.weekday]
+            );
+            const schedule = schedules[0];
+            if (
+                !schedule ||
+                blocks.some((block) =>
+                    block.hora_inicio < schedule.hora_inicio ||
+                    block.hora_fin > schedule.hora_fin ||
+                    (timeToMinutes(block.hora_inicio) - timeToMinutes(schedule.hora_inicio)) % 60 !== 0
+                )
+            ) {
+                await connection.rollback();
+                return res.status(409).json({
+                    mensaje: 'Las horas seleccionadas deben estar dentro de tu horario semanal.'
+                });
+            }
         }
 
-        const [appointments] = await connection.execute(
-            `SELECT id_cita FROM citas
-            WHERE id_empleado = ? AND estado <> 'CANCELADA'
-                AND fecha_hora < ?
-                AND DATE_ADD(fecha_hora, INTERVAL duracion_minutos MINUTE) > ?
-            LIMIT 1 FOR UPDATE`,
-            [employeeId, endDateTime, startDateTime]
-        );
-        if (appointments.length) {
-            await connection.rollback();
-            return res.status(409).json({
-                mensaje: 'No puedes bloquear un intervalo que se cruza con una cita reservada.'
-            });
-        }
+        const createdBlocks = [];
+        for (const block of blocks) {
+            const startDateTime = `${block.fecha} ${block.hora_inicio}:00`;
+            const endDateTime = `${block.fecha} ${block.hora_fin}:00`;
+            const [existingBlocks] = await connection.execute(
+                `SELECT id_bloqueo FROM bloqueos_horarios
+                WHERE id_empleado = ? AND fecha = ?
+                    AND hora_inicio < ? AND hora_fin > ?
+                LIMIT 1 FOR UPDATE`,
+                [employeeId, block.fecha, block.hora_fin, block.hora_inicio]
+            );
+            if (existingBlocks.length) {
+                await connection.rollback();
+                return res.status(409).json({
+                    mensaje: 'Una de las horas seleccionadas ya está bloqueada.'
+                });
+            }
 
-        const [result] = await connection.execute(
-            `INSERT INTO bloqueos_horarios
-                (id_empleado, fecha, hora_inicio, hora_fin)
-            VALUES (?, ?, ?, ?)`,
-            [employeeId, block.fecha, block.hora_inicio, block.hora_fin]
-        );
+            const [appointments] = await connection.execute(
+                `SELECT id_cita FROM citas
+                WHERE id_empleado = ? AND estado <> 'CANCELADA'
+                    AND fecha_hora < ?
+                    AND DATE_ADD(fecha_hora, INTERVAL duracion_minutos MINUTE) > ?
+                LIMIT 1 FOR UPDATE`,
+                [employeeId, endDateTime, startDateTime]
+            );
+            if (appointments.length) {
+                await connection.rollback();
+                return res.status(409).json({
+                    mensaje: 'Una de las horas seleccionadas se cruza con una cita reservada.'
+                });
+            }
+
+            const [result] = await connection.execute(
+                `INSERT INTO bloqueos_horarios
+                    (id_empleado, fecha, hora_inicio, hora_fin)
+                VALUES (?, ?, ?, ?)`,
+                [employeeId, block.fecha, block.hora_inicio, block.hora_fin]
+            );
+            createdBlocks.push({ id_bloqueo: result.insertId, ...block });
+        }
         await connection.commit();
+        if (!hourlySelection) {
+            return res.status(201).json({
+                ...createdBlocks[0],
+                mensaje: 'Intervalo bloqueado correctamente.'
+            });
+        }
         res.status(201).json({
-            id_bloqueo: result.insertId,
-            ...block,
-            mensaje: 'Intervalo bloqueado correctamente.'
+            bloqueos: createdBlocks,
+            mensaje: `Se bloquearon ${createdBlocks.length} hora${createdBlocks.length === 1 ? '' : 's'} correctamente.`
         });
     } catch (error) {
         if (connection) {
             await connection.rollback();
         }
         console.error('Error al bloquear el horario del barbero:', error);
+        if (error.code === 'ER_NO_SUCH_TABLE') {
+            return res.status(503).json({
+                mensaje: 'La base de datos aún no está preparada para los bloqueos. Ejecuta la migración 011_barber_schedule_blocks.sql.'
+            });
+        }
         res.status(500).json({ mensaje: 'No se pudo bloquear el intervalo.' });
     } finally {
         if (connection) {

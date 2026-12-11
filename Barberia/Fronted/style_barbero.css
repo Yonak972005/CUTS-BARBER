@@ -25,10 +25,10 @@
 }
 
 .admin-message {
-    width: fit-content;
+    width: 100%;
     max-width: 100%;
-    margin: 0 0 18px auto;
-    box-shadow: 0 8px 24px rgb(0 0 0 / 18%);
+    margin: 0 0 18px;
+    overflow-wrap: anywhere;
 }
 
 .barber-schedule-form {
@@ -102,6 +102,72 @@
     grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 
+.barber-block-form #barber-hour-hint,
+.barber-block-form .barber-hour-list,
+.barber-block-form .barber-block-selection-count,
+.barber-block-form .admin-form-actions {
+    grid-column: 1 / -1;
+}
+
+.barber-hour-list {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+    gap: 8px;
+}
+
+.admin-editor .barber-hour-option {
+    display: flex;
+    align-items: flex-start;
+    gap: 9px;
+    min-width: 0;
+    padding: 10px;
+    border: 1px solid var(--admin-line);
+    border-radius: 7px;
+    background: #fffefa;
+    cursor: pointer;
+}
+
+.barber-hour-option input {
+    width: 18px;
+    min-height: 18px;
+    flex: 0 0 auto;
+    margin: 1px 0 0;
+    padding: 0;
+    accent-color: var(--admin-gold);
+}
+
+.barber-hour-option span {
+    display: grid;
+    gap: 3px;
+}
+
+.barber-hour-option small {
+    color: var(--admin-muted);
+    font-weight: 400;
+}
+
+.barber-hour-option.is-selected {
+    border-color: var(--admin-gold);
+    background: #f8f0df;
+}
+
+.barber-hour-option.is-unavailable {
+    color: var(--admin-muted);
+    background: #f0ede7;
+    cursor: not-allowed;
+}
+
+.barber-hour-option.is-unavailable input {
+    cursor: not-allowed;
+}
+
+.barber-block-selection-count {
+    margin: 0;
+    color: var(--admin-muted);
+    font-size: 13px;
+    font-weight: 700;
+}
+
 .barber-block-list {
     display: grid;
     gap: 10px;
@@ -156,6 +222,13 @@
 
     .barber-block-form {
         grid-template-columns: minmax(0, 1fr);
+    }
+
+    .barber-block-form #barber-hour-hint,
+    .barber-block-form .barber-hour-list,
+    .barber-block-form .barber-block-selection-count,
+    .barber-block-form .admin-form-actions {
+        grid-column: auto;
     }
 
     .barber-block-item {
