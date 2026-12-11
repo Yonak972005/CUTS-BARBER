@@ -35,20 +35,8 @@
     grid-template-columns: minmax(0, 1fr);
 }
 
-.barber-schedule-columns,
-.barber-day-row {
-    display: grid;
-    grid-template-columns: minmax(150px, 0.9fr) repeat(2, minmax(140px, 1fr));
-    gap: 12px;
-}
-
 .barber-schedule-columns {
-    padding: 0 12px;
-    color: var(--admin-muted);
-    font-size: 12px;
-    font-weight: 700;
-    letter-spacing: 0.05em;
-    text-transform: uppercase;
+    display: none;
 }
 
 .barber-description-form {
@@ -61,15 +49,64 @@
 
 .barber-day-list {
     display: grid;
-    gap: 8px;
+    gap: 10px;
 }
 
 .barber-day-row {
-    align-items: center;
-    padding: 12px;
+    display: block;
+    overflow: hidden;
     border: 1px solid var(--admin-line);
     border-radius: 7px;
     background: #fffefa;
+}
+
+.barber-day-row > summary {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 14px;
+    cursor: pointer;
+    list-style: none;
+}
+
+.barber-day-row > summary::-webkit-details-marker {
+    display: none;
+}
+
+.barber-day-row > summary::after {
+    color: var(--admin-muted);
+    content: "Elegir horas";
+    font-size: 12px;
+    font-weight: 600;
+}
+
+.barber-day-row[open] > summary {
+    border-bottom: 1px solid var(--admin-line);
+}
+
+.barber-day-row[open] > summary::after {
+    content: "Cerrar";
+}
+
+.barber-day-row.is-closed .barber-day-summary-range {
+    color: var(--admin-muted);
+}
+
+.barber-day-summary-details {
+    display: grid;
+    gap: 3px;
+}
+
+.barber-day-summary-range {
+    color: var(--admin-muted);
+    font-size: 13px;
+}
+
+.barber-day-editor {
+    display: grid;
+    gap: 14px;
+    padding: 14px;
 }
 
 .barber-day-row label {
@@ -82,11 +119,59 @@
     gap: 9px;
 }
 
+.barber-day-times {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+}
+
 .barber-day-toggle input {
     width: 18px;
     min-height: 18px;
     margin: 0;
     accent-color: var(--admin-gold);
+}
+
+.barber-hours-help {
+    margin: 0;
+}
+
+.barber-week-hour-list {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));
+    gap: 8px;
+}
+
+.admin-editor .barber-week-hour-option {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+    padding: 9px;
+    border: 1px solid var(--admin-line);
+    border-radius: 7px;
+    background: #fffefa;
+    cursor: pointer;
+    font-size: 13px;
+}
+
+.admin-editor .barber-week-hour-option input {
+    width: 18px;
+    min-height: 18px;
+    flex: 0 0 auto;
+    margin: 0;
+    padding: 0;
+    accent-color: var(--admin-gold);
+}
+
+.barber-week-hour-option.is-selected {
+    border-color: var(--admin-gold);
+    background: #f8f0df;
+}
+
+.barber-week-hour-option.is-disabled {
+    color: var(--admin-muted);
+    cursor: not-allowed;
 }
 
 .barber-blocks-section {
@@ -208,18 +293,6 @@
 }
 
 @media (max-width: 620px) {
-    .barber-schedule-columns {
-        display: none;
-    }
-
-    .barber-day-row {
-        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    }
-
-    .barber-day-row .barber-day-toggle {
-        grid-column: 1 / -1;
-    }
-
     .barber-block-form {
         grid-template-columns: minmax(0, 1fr);
     }

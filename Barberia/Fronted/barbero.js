@@ -4,6 +4,10 @@ const BARBER_TOKEN_KEY = 'cutsbarber.token';
 const BARBER_USER_KEY = 'cutsbarber.user';
 const barberToken = sessionStorage.getItem(BARBER_TOKEN_KEY);
 const dayNames = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'];
+const scheduleHourSlots = Array.from({ length: 23 }, (_, hour) => ({
+    hora_inicio: `${String(hour).padStart(2, '0')}:00`,
+    hora_fin: `${String(hour + 1).padStart(2, '0')}:00`
+})).concat({ hora_inicio: '23:00', hora_fin: '23:59' });
 const scheduleForm = document.querySelector('#barber-schedule-form');
 const scheduleList = document.querySelector('#barber-day-list');
 const appointmentsBody = document.querySelector('#barber-appointments');
@@ -82,22 +86,42 @@ function buildScheduleRows(schedules) {
     const savedByDay = new Map(
         schedules.map((schedule) => [Number(schedule.dia_semana), schedule])
     );
+    const firstSavedDay = schedules.length
+        ? Number(schedules[0].dia_semana)
+        : -1;
     scheduleList.replaceChildren();
 
     dayNames.forEach((dayName, day) => {
-        const row = document.createElement('div');
+        const row = document.createElement('details');
         row.className = 'barber-day-row';
         row.dataset.day = String(day);
+        row.open = day === firstSavedDay;
+
+        const summary = document.createElement('summary');
+        summary.className = 'barber-day-summary';
+        const summaryDetails = document.createElement('span');
+        summaryDetails.className = 'barber-day-summary-details';
+        const dayText = document.createElement('strong');
+        dayText.textContent = dayName;
+        const rangeText = document.createElement('span');
+        rangeText.className = 'barber-day-summary-range';
+        summaryDetails.append(dayText, rangeText);
+        summary.append(summaryDetails);
+
+        const editor = document.createElement('div');
+        editor.className = 'barber-day-editor';
 
         const toggleLabel = document.createElement('label');
         toggleLabel.className = 'barber-day-toggle';
         const toggle = document.createElement('input');
         toggle.type = 'checkbox';
         toggle.name = `day-${day}`;
-        const dayText = document.createElement('span');
-        dayText.textContent = dayName;
-        toggleLabel.append(toggle, dayText);
+        const toggleText = document.createElement('span');
+        toggleText.textContent = 'Trabajo este día';
+        toggleLabel.append(toggle, toggleText);
 
+        const timeFields = document.createElement('div');
+        timeFields.className = 'barber-day-times';
         const startLabel = document.createElement('label');
         startLabel.textContent = 'Desde';
         const start = document.createElement('input');
@@ -111,25 +135,129 @@ function buildScheduleRows(schedules) {
         end.type = 'time';
         end.name = `end-${day}`;
         endLabel.append(end);
+        timeFields.append(startLabel, endLabel);
+
+        const hoursHeading = document.createElement('p');
+        hoursHeading.className = 'admin-help barber-hours-help';
+        hoursHeading.textContent =
+            'Selecciona horas consecutivas. Para conservar minutos exactos, ajusta Desde y Hasta.';
+
+        const hourList = document.createElement('div');
+        hourList.className = 'barber-week-hour-list';
+        hourList.setAttribute('role', 'group');
+        hourList.setAttribute('aria-label', `Franjas horarias del ${dayName.toLowerCase()}`);
 
         const saved = savedByDay.get(day);
         toggle.checked = Boolean(saved);
         start.value = saved?.hora_inicio || '09:00';
         end.value = saved?.hora_fin || '18:00';
-        start.disabled = !toggle.checked;
-        end.disabled = !toggle.checked;
-        start.required = toggle.checked;
-        end.required = toggle.checked;
-        toggle.addEventListener('change', () => {
-            start.disabled = !toggle.checked;
-            end.disabled = !toggle.checked;
-            start.required = toggle.checked;
-            end.required = toggle.checked;
+        scheduleHourSlots.forEach((slot) => {
+            const option = document.createElement('label');
+            option.className = 'barber-week-hour-option';
+            const checkbox = document.createElement('input');
+            checkbox.type = 'checkbox';
+            checkbox.name = `hours-${day}`;
+            checkbox.value = slot.hora_inicio;
+            const times = document.createElement('span');
+            times.textContent = `${slot.hora_inicio} - ${slot.hora_fin}`;
+            option.append(checkbox, times);
+            hourList.append(option);
+
+            checkbox.addEventListener('change', () => {
+                changeScheduleHour(row, checkbox);
+            });
         });
 
-        row.append(toggleLabel, startLabel, endLabel);
+        toggle.addEventListener('change', () => updateScheduleDay(row));
+        start.addEventListener('input', () => syncScheduleHours(row));
+        end.addEventListener('input', () => syncScheduleHours(row));
+        start.addEventListener('change', () => syncScheduleHours(row));
+        end.addEventListener('change', () => syncScheduleHours(row));
+
+        editor.append(toggleLabel, timeFields, hoursHeading, hourList);
+        row.append(summary, editor);
+        updateScheduleDay(row);
         scheduleList.append(row);
     });
+}
+
+function updateScheduleDay(row) {
+    const day = Number(row.dataset.day);
+    const toggle = row.querySelector(`[name="day-${day}"]`);
+    const start = row.querySelector(`[name="start-${day}"]`);
+    const end = row.querySelector(`[name="end-${day}"]`);
+    start.disabled = !toggle.checked;
+    end.disabled = !toggle.checked;
+    start.required = toggle.checked;
+    end.required = toggle.checked;
+    syncScheduleHours(row);
+}
+
+function syncScheduleHours(row) {
+    const day = Number(row.dataset.day);
+    const toggle = row.querySelector(`[name="day-${day}"]`);
+    const start = row.querySelector(`[name="start-${day}"]`);
+    const end = row.querySelector(`[name="end-${day}"]`);
+    const startMinute = timeToMinutes(start.value);
+    const endMinute = timeToMinutes(end.value);
+    const validRange = Number.isFinite(startMinute) &&
+        Number.isFinite(endMinute) &&
+        startMinute < endMinute;
+
+    row.querySelectorAll(`input[name="hours-${day}"]`).forEach((checkbox, index) => {
+        const slot = scheduleHourSlots[index];
+        const slotStart = timeToMinutes(slot.hora_inicio);
+        const slotEnd = timeToMinutes(slot.hora_fin);
+        checkbox.disabled = !toggle.checked;
+        checkbox.checked = toggle.checked &&
+            validRange &&
+            slotStart < endMinute &&
+            slotEnd > startMinute;
+        const option = checkbox.closest('.barber-week-hour-option');
+        option.classList.toggle('is-selected', checkbox.checked);
+        option.classList.toggle('is-disabled', checkbox.disabled);
+    });
+
+    const rangeText = row.querySelector('.barber-day-summary-range');
+    rangeText.textContent = !toggle.checked
+        ? 'Cerrado'
+        : validRange
+            ? `${start.value} - ${end.value}`
+            : 'Revisa el horario';
+    row.classList.toggle('is-closed', !toggle.checked);
+}
+
+function changeScheduleHour(row, changedCheckbox) {
+    const day = Number(row.dataset.day);
+    const toggle = row.querySelector(`[name="day-${day}"]`);
+    const selected = Array.from(row.querySelectorAll(`input[name="hours-${day}"]`))
+        .map((checkbox, index) => ({ checkbox, index }))
+        .filter((item) => item.checkbox.checked);
+
+    if (!selected.length) {
+        toggle.checked = false;
+        updateScheduleDay(row);
+        setMessage('', '');
+        return;
+    }
+
+    const hasGap = selected.some(
+        (item, index) => index > 0 && item.index !== selected[index - 1].index + 1
+    );
+    if (hasGap) {
+        changedCheckbox.checked = !changedCheckbox.checked;
+        changedCheckbox.closest('.barber-week-hour-option')
+            .classList.toggle('is-selected', changedCheckbox.checked);
+        setMessage('El horario de cada día debe ser continuo. Selecciona horas consecutivas.', 'error');
+        return;
+    }
+
+    const firstSlot = scheduleHourSlots[selected[0].index];
+    const lastSlot = scheduleHourSlots[selected[selected.length - 1].index];
+    row.querySelector(`[name="start-${day}"]`).value = firstSlot.hora_inicio;
+    row.querySelector(`[name="end-${day}"]`).value = lastSlot.hora_fin;
+    syncScheduleHours(row);
+    setMessage('', '');
 }
 
 function timeToMinutes(value) {
@@ -537,10 +665,17 @@ scheduleForm.addEventListener('submit', async (event) => {
         if (!toggle.checked) {
             continue;
         }
+        const start = row.querySelector(`[name="start-${day}"]`).value;
+        const end = row.querySelector(`[name="end-${day}"]`).value;
+        if (!start || !end || start >= end) {
+            setMessage(`Revisa el horario del ${dayNames[day].toLowerCase()}: la hora Hasta debe ser posterior a Desde.`, 'error');
+            row.open = true;
+            return;
+        }
         schedules.push({
             dia_semana: day,
-            hora_inicio: row.querySelector(`[name="start-${day}"]`).value,
-            hora_fin: row.querySelector(`[name="end-${day}"]`).value
+            hora_inicio: start,
+            hora_fin: end
         });
     }
 
