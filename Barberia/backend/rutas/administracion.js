@@ -6,6 +6,7 @@ const { v2: cloudinary } = require('cloudinary');
 const { autenticar, autorizarRoles } = require('../middleware/autenticacion');
 const { finalizeCompletedAppointment } = require('../servicios/citas');
 const { createMailConfiguration } = require('../servicios/correo');
+const { notifyBarberOfNewAppointment } = require('../servicios/notificacionesPush');
 const {
     AgendaValidationError,
     assertSlotAvailable,
@@ -1091,6 +1092,16 @@ router.post('/citas', async (req, res) => {
             await finalizeCompletedAppointment(connection, result.insertId);
         }
         await connection.commit();
+        if (['PENDIENTE', 'CONFIRMADA'].includes(values.estado)) {
+            try {
+                await notifyBarberOfNewAppointment(db, result.insertId);
+            } catch (error) {
+                console.error(
+                    `La cita ${result.insertId} se creó, pero no se pudo notificar al barbero:`,
+                    error
+                );
+            }
+        }
         res.status(201).json({
             id: result.insertId,
             mensaje: values.estado === 'COMPLETADA'
@@ -1206,19 +1217,16 @@ router.delete('/citas/:id', async (req, res) => {
 
     try {
         const [result] = await db.execute(
-            'UPDATE citas SET estado = ? WHERE id_cita = ?',
-            ['CANCELADA', id]
+            'DELETE FROM citas WHERE id_cita = ?',
+            [id]
         );
         if (result.affectedRows === 0) {
-            const [existing] = await db.execute('SELECT id_cita FROM citas WHERE id_cita = ?', [id]);
-            if (existing.length === 0) {
-                return res.status(404).json({ mensaje: 'La cita no existe.' });
-            }
+            return res.status(404).json({ mensaje: 'La cita no existe.' });
         }
-        res.json({ mensaje: 'Cita cancelada.' });
+        res.json({ mensaje: 'Cita eliminada permanentemente.' });
     } catch (error) {
-        console.error('Error al cancelar la cita:', error);
-        res.status(500).json({ mensaje: 'No se pudo cancelar la cita.' });
+        console.error('Error al eliminar la cita:', error);
+        res.status(500).json({ mensaje: 'No se pudo eliminar la cita.' });
     }
 });
 

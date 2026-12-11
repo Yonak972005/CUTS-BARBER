@@ -187,7 +187,7 @@ function showAccount(user) {
     accountReactivationToken = null;
     adminPanelButton.hidden = ![1, 2].includes(Number(user.id_rol));
     barberPanelButton.hidden = Number(user.id_rol) !== 3;
-    enableNotificationsButton.hidden = Number(user.id_rol) !== 4;
+    enableNotificationsButton.hidden = ![3, 4].includes(Number(user.id_rol));
     authButton.textContent = 'Ver perfil';
     authButton.setAttribute('aria-label', `Ver perfil de ${user.nombre}`);
     authTitle.textContent = 'Mi perfil';
@@ -231,10 +231,12 @@ function restoreAuthButton() {
 }
 
 function updateNotificationSettings(message) {
-    if (Number(currentUser?.id_rol) !== 4) {
+    const userRole = Number(currentUser?.id_rol);
+    if (![3, 4].includes(userRole)) {
         notificationSettingsMessage.hidden = true;
         return;
     }
+    const isBarber = userRole === 3;
 
     const pushSupported = window.isSecureContext &&
         'Notification' in window &&
@@ -243,8 +245,9 @@ function updateNotificationSettings(message) {
     if (!pushSupported) {
         enableNotificationsButton.disabled = true;
         enableNotificationsButton.textContent = 'Notificaciones push no disponibles';
-        notificationSettingsMessage.textContent =
-            'Este navegador o conexión no admite avisos push. Los recordatorios por correo seguirán activos.';
+        notificationSettingsMessage.textContent = isBarber
+            ? 'Este navegador o conexión no admite avisos push. Prueba desde otro dispositivo o navegador.'
+            : 'Este navegador o conexión no admite avisos push. Los recordatorios por correo seguirán activos.';
         notificationSettingsMessage.hidden = false;
         return;
     }
@@ -254,11 +257,19 @@ function updateNotificationSettings(message) {
         localStorage.getItem(PUSH_NOTIFICATIONS_USER_KEY) === String(currentUser.id_usuario);
     enableNotificationsButton.textContent = enabled
         ? 'Desactivar notificaciones push'
-        : 'Activar notificaciones aunque cierre la página';
+        : isBarber
+            ? 'Avisarme cuando tenga una cita nueva'
+            : 'Activar notificaciones aunque cierre la página';
+    const enabledMessage = isBarber
+        ? 'Avisos push activados; te notificaremos cuando te asignen una cita.'
+        : 'Avisos push activados para este dispositivo; también recibirás recordatorios por correo.';
+    const disabledMessage = isBarber
+        ? 'Activa los avisos push para enterarte cuando reserven una cita contigo, incluso si cierras la página.'
+        : 'Activa el permiso para recibir avisos push con la página cerrada. Se requiere conexión a internet.';
     notificationSettingsMessage.textContent = message ||
         (enabled
-            ? 'Avisos push activados para este dispositivo; también recibirás recordatorios por correo.'
-            : 'Activa el permiso para recibir avisos push con la página cerrada. Se requiere conexión a internet.');
+            ? enabledMessage
+            : disabledMessage);
     notificationSettingsMessage.hidden = false;
 }
 
@@ -1182,6 +1193,7 @@ barberPanelButton.addEventListener('click', () => {
 
 enableNotificationsButton.addEventListener('click', async () => {
     enableNotificationsButton.disabled = true;
+    const isBarber = Number(currentUser?.id_rol) === 3;
     try {
         if (
             localStorage.getItem(PUSH_NOTIFICATIONS_KEY) === 'true' &&
@@ -1196,7 +1208,9 @@ enableNotificationsButton.addEventListener('click', async () => {
             if (permission !== 'granted') {
                 updateNotificationSettings(
                     permission === 'denied'
-                        ? 'El permiso está bloqueado en el navegador. El correo seguirá como respaldo.'
+                        ? isBarber
+                            ? 'El permiso está bloqueado en el navegador. Habilítalo en la configuración del sitio.'
+                            : 'El permiso está bloqueado en el navegador. El correo seguirá como respaldo.'
                         : 'No se activaron las notificaciones push.'
                 );
                 return;
@@ -1206,14 +1220,20 @@ enableNotificationsButton.addEventListener('click', async () => {
             try {
                 await subscribeToPushNotifications();
                 updateNotificationSettings(
-                    'Avisos push activados para este dispositivo; también recibirás recordatorios por correo.'
+                    isBarber
+                        ? 'Avisos activados. Recibirás una notificación cuando se agende una cita contigo.'
+                        : 'Avisos push activados para este dispositivo; también recibirás recordatorios por correo.'
                 );
             } catch (error) {
                 console.error('No se pudo registrar la suscripción push:', error);
                 updateNotificationSettings(
-                    `No se pudo activar push: ${error.message} Los avisos del navegador solo llegarán mientras la página esté abierta; el correo seguirá como respaldo.`
+                    isBarber
+                        ? `No se pudieron activar los avisos push: ${error.message}`
+                        : `No se pudo activar push: ${error.message} Los avisos del navegador solo llegarán mientras la página esté abierta; el correo seguirá como respaldo.`
                 );
-                pollAppointmentNotifications();
+                if (!isBarber) {
+                    pollAppointmentNotifications();
+                }
             }
         }
     } catch (error) {

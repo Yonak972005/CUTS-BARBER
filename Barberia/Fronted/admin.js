@@ -163,9 +163,7 @@ function renderAppointments() {
             row.append(state);
             makeActionsCell(row, [
                 makeAction('Editar', () => editAppointment(appointment)),
-                ...(appointment.estado === 'CANCELADA' ? [] : [
-                    makeAction('Cancelar', () => cancelAppointment(appointment), { danger: true })
-                ])
+                makeAction('Eliminar', () => deleteAppointment(appointment), { danger: true })
             ]);
         }
     );
@@ -680,14 +678,14 @@ async function deleteCustomer(customer) {
     }
 }
 
-async function cancelAppointment(appointment) {
-    if (!window.confirm(`¿Cancelar la cita de ${appointment.cliente}?`)) {
+async function deleteAppointment(appointment) {
+    if (!window.confirm(`¿Eliminar permanentemente la cita de ${appointment.cliente}? Esta acción no se puede deshacer.`)) {
         return;
     }
     try {
-        await adminRequest(`/admin/citas/${appointment.id_cita}`, { method: 'DELETE' });
+        const result = await adminRequest(`/admin/citas/${appointment.id_cita}`, { method: 'DELETE' });
         await loadAdminData();
-        setAdminMessage('Cita cancelada.', 'success');
+        setAdminMessage(result.mensaje, 'success');
     } catch (error) {
         setAdminMessage(error.message, 'error');
     }

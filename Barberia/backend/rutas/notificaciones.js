@@ -58,7 +58,7 @@ router.get('/vapid-public-key', (req, res) => {
 router.post(
     '/suscripciones',
     autenticar,
-    autorizarRoles('CLIENTE'),
+    autorizarRoles('CLIENTE', 'BARBERO'),
     async (req, res) => {
         const endpoint = validEndpoint(req.body?.endpoint);
         const p256dh = req.body?.keys?.p256dh;
@@ -98,7 +98,7 @@ router.post(
 router.delete(
     '/suscripciones',
     autenticar,
-    autorizarRoles('CLIENTE'),
+    autorizarRoles('CLIENTE', 'BARBERO'),
     async (req, res) => {
         const endpoint = validEndpoint(req.body?.endpoint);
         if (!endpoint) {

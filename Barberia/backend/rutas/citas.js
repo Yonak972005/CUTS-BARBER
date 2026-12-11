@@ -3,6 +3,7 @@ const express = require('express');
 const router = express.Router();
 const db = require('../config/db');
 const { autenticar } = require('../middleware/autenticacion');
+const { notifyBarberOfNewAppointment } = require('../servicios/notificacionesPush');
 const {
     AgendaValidationError,
     assertSlotAvailable,
@@ -376,6 +377,14 @@ router.post('/', async (req, res) => {
             ]
         );
         await connection.commit();
+        try {
+            await notifyBarberOfNewAppointment(db, result.insertId);
+        } catch (error) {
+            console.error(
+                `La cita ${result.insertId} se reservó, pero no se pudo notificar al barbero:`,
+                error
+            );
+        }
         res.status(201).json({ id: result.insertId, mensaje: 'Cita reservada correctamente.' });
     } catch (error) {
         if (connection) {
