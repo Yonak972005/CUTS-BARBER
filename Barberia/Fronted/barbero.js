@@ -110,9 +110,13 @@ function buildScheduleRows(schedules) {
         end.value = saved?.hora_fin || '18:00';
         start.disabled = !toggle.checked;
         end.disabled = !toggle.checked;
+        start.required = toggle.checked;
+        end.required = toggle.checked;
         toggle.addEventListener('change', () => {
             start.disabled = !toggle.checked;
             end.disabled = !toggle.checked;
+            start.required = toggle.checked;
+            end.required = toggle.checked;
         });
 
         row.append(toggleLabel, startLabel, endLabel);
@@ -236,7 +240,7 @@ function renderBlocks(blocks) {
     if (!blocks.length) {
         const emptyMessage = document.createElement('p');
         emptyMessage.className = 'barber-block-empty';
-        emptyMessage.textContent = 'No tienes pausas programadas.';
+        emptyMessage.textContent = 'No tienes pausas o bloqueos programados.';
         blockList.append(emptyMessage);
         return;
     }
@@ -271,6 +275,13 @@ function renderBlocks(blocks) {
     });
 }
 
+function renderBlockLoadError(error) {
+    const errorMessage = document.createElement('p');
+    errorMessage.className = 'barber-block-error';
+    errorMessage.textContent = `No se pudieron cargar los bloqueos: ${error.message}`;
+    blockList.replaceChildren(errorMessage);
+}
+
 async function changeAppointmentState(id, state) {
     if (state === 'CANCELADA' && !window.confirm('¿Cancelar esta cita?')) {
         return;
@@ -288,11 +299,10 @@ async function changeAppointmentState(id, state) {
 }
 
 async function loadBarberData() {
-    const [profile, appointments, reviews, blocks] = await Promise.all([
+    const [profile, appointments, reviews] = await Promise.all([
         barberRequest('/me'),
         barberRequest('/citas'),
-        barberRequest('/resenas/barbero'),
-        barberRequest('/bloqueos')
+        barberRequest('/resenas/barbero')
     ]);
     document.querySelector('#barber-name').textContent = profile.nombre;
     document.querySelector('#barber-account-name').textContent = getStoredUser()?.nombre || '';
@@ -306,7 +316,15 @@ async function loadBarberData() {
     buildScheduleRows(profile.horarios || []);
     renderAppointments(appointments);
     renderReviews(reviews);
-    renderBlocks(blocks);
+    try {
+        const blocks = await barberRequest('/bloqueos');
+        if (!Array.isArray(blocks)) {
+            throw new Error('El servidor devolvió una lista inválida.');
+        }
+        renderBlocks(blocks);
+    } catch (error) {
+        renderBlockLoadError(error);
+    }
 }
 
 async function removeBlock(id) {

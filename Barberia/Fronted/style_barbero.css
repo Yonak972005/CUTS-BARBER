@@ -35,6 +35,22 @@
     grid-template-columns: minmax(0, 1fr);
 }
 
+.barber-schedule-columns,
+.barber-day-row {
+    display: grid;
+    grid-template-columns: minmax(150px, 0.9fr) repeat(2, minmax(140px, 1fr));
+    gap: 12px;
+}
+
+.barber-schedule-columns {
+    padding: 0 12px;
+    color: var(--admin-muted);
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+}
+
 .barber-description-form {
     grid-template-columns: minmax(0, 1fr);
 }
@@ -45,14 +61,11 @@
 
 .barber-day-list {
     display: grid;
-    gap: 10px;
+    gap: 8px;
 }
 
 .barber-day-row {
-    display: grid;
-    grid-template-columns: minmax(130px, 0.8fr) repeat(2, minmax(130px, 1fr));
     align-items: center;
-    gap: 12px;
     padding: 12px;
     border: 1px solid var(--admin-line);
     border-radius: 7px;
@@ -79,6 +92,10 @@
 .barber-blocks-section {
     display: grid;
     gap: 14px;
+}
+
+.barber-block-error {
+    color: var(--admin-red);
 }
 
 .barber-block-form {
@@ -114,11 +131,21 @@
     margin-top: 32px;
 }
 
+.barber-blocks-section,
+#horario,
+#bloqueos {
+    margin-bottom: 32px;
+}
+
 .barber-review-stats {
     margin-bottom: 20px;
 }
 
 @media (max-width: 620px) {
+    .barber-schedule-columns {
+        display: none;
+    }
+
     .barber-day-row {
         grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
     }
