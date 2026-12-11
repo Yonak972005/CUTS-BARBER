@@ -24,6 +24,17 @@
     object-fit: cover;
 }
 
+.admin-message {
+    position: fixed;
+    right: 24px;
+    bottom: 24px;
+    z-index: 1000;
+    width: max-content;
+    max-width: min(420px, calc(100vw - 32px));
+    margin: 0;
+    box-shadow: 0 8px 24px rgb(0 0 0 / 18%);
+}
+
 .barber-schedule-form {
     grid-template-columns: minmax(0, 1fr);
 }
@@ -90,5 +101,11 @@
     .admin-user {
         align-items: flex-start;
         flex-direction: column;
+    }
+
+    .admin-message {
+        right: 16px;
+        bottom: 16px;
+        max-width: calc(100vw - 32px);
     }
 }
