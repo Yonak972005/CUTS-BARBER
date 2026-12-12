@@ -310,7 +310,7 @@ router.post('/recuperar', passwordRecoveryLimiter, async (req, res) => {
     try {
         mailConfiguration = createMailConfiguration();
     } catch (error) {
-        console.error('Configuración SMTP incompleta:', error);
+        console.error('Configuración de correo inválida:', error);
         return res.status(503).json({
             mensaje: 'La recuperación por correo no está configurada en el servidor.'
         });
@@ -445,7 +445,7 @@ router.post('/reactivacion/solicitar', accountReactivationLimiter, async (req, r
         try {
             mailConfiguration = createMailConfiguration();
         } catch (error) {
-            console.error('Configuración SMTP incompleta:', error);
+            console.error('Configuración de correo inválida:', error);
             return res.status(503).json({
                 mensaje: 'La reactivación por correo no está configurada en el servidor.'
             });

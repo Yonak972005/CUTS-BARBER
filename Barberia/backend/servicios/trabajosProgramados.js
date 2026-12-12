@@ -187,7 +187,7 @@ function startScheduledTasks(db) {
     try {
         mailConfiguration = createMailConfiguration();
     } catch (error) {
-        console.error('Los recordatorios por correo están desactivados: configuración SMTP incompleta.', error);
+        console.error('Los recordatorios por correo están desactivados: configuración de correo inválida.', error);
     }
 
     let pushClient;
