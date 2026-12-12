@@ -32,6 +32,14 @@ está en modo de prueba, el refresh token para Gmail puede caducar a los siete
 días; para uso continuo consulta los requisitos de publicación y verificación
 de Google. Los recordatorios y reactivaciones usan la misma cuenta Gmail.
 
+Al desplegar la validación de sesiones vinculada a la contraseña, las sesiones
+anteriores al cambio deben iniciar sesión nuevamente. Los cambios posteriores
+de contraseña invalidan las demás sesiones y conservan la sesión que los hizo.
+
+En Render se confía en un solo proxy inverso para aplicar límites por dirección.
+Si se añade otro proxy delante del servicio, verifica la cadena de proxies y la
+IP detectada antes de cambiar esta configuración.
+
 ## Alternativa: Resend
 
 

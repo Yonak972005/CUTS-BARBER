@@ -1,5 +1,6 @@
 const jwt = require('jsonwebtoken');
 const db = require('../config/db');
+const { passwordVersion } = require('../servicios/sesiones');
 
 async function autenticar(req, res, next) {
     const authHeader = req.get('Authorization') || '';
@@ -37,7 +38,7 @@ async function autenticar(req, res, next) {
 
     try {
         const [usuarios] = await db.execute(
-            `SELECT u.id_usuario, u.id_rol, u.estado, r.nombre AS rol
+            `SELECT u.id_usuario, u.id_rol, u.estado, u.password_hash, r.nombre AS rol
             FROM usuarios u
             INNER JOIN roles r ON r.id_rol = u.id_rol
             WHERE u.id_usuario = ?
@@ -52,6 +53,12 @@ async function autenticar(req, res, next) {
         }
 
         const usuario = usuarios[0];
+        if (typeof claims.password_version !== 'string' ||
+            claims.password_version !== passwordVersion(usuario.password_hash)) {
+            return res.status(401).json({
+                mensaje: 'La sesión ya no es válida. Inicia sesión de nuevo.'
+            });
+        }
         if (Number(usuario.estado) !== 1) {
             return res.status(403).json({
                 mensaje: 'La cuenta se encuentra desactivada.'

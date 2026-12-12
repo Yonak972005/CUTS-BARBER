@@ -4,7 +4,7 @@ const db = require('../config/db');
 const bcrypt = require('bcryptjs');
 const { v2: cloudinary } = require('cloudinary');
 const { autenticar, autorizarRoles } = require('../middleware/autenticacion');
-const { finalizeCompletedAppointment } = require('../servicios/citas');
+const { finalizeCompletedAppointment, resetChangedAppointmentReminders } = require('../servicios/citas');
 const { createMailConfiguration } = require('../servicios/correo');
 const { notifyBarberOfNewAppointment } = require('../servicios/notificacionesPush');
 const {
@@ -1169,6 +1169,7 @@ router.put('/citas/:id', async (req, res) => {
                 incluir_pasadas: true,
                 excluir_cita_id: id
             });
+        await resetChangedAppointmentReminders(connection, id, values);
         await connection.execute(
             `UPDATE citas
             SET id_usuario = ?, id_servicio = ?, id_empleado = ?, fecha_hora = ?,

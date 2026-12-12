@@ -4,6 +4,7 @@ const router = express.Router();
 const db = require('../config/db');
 const { autenticar } = require('../middleware/autenticacion');
 const { notifyBarberOfNewAppointment } = require('../servicios/notificacionesPush');
+const { resetChangedAppointmentReminders } = require('../servicios/citas');
 const {
     AgendaValidationError,
     assertSlotAvailable,
@@ -272,12 +273,19 @@ router.patch('/:id/reagendar', async (req, res) => {
             fecha_hora: newStart.value,
             excluir_cita_id: appointmentId
         });
+        const newDateTime = `${newStart.value.replace('T', ' ')}:00`;
+        await resetChangedAppointmentReminders(connection, appointmentId, {
+            id_usuario: req.usuario.id_usuario,
+            id_servicio: appointment.id_servicio,
+            id_empleado: appointment.id_empleado,
+            fecha_hora: newDateTime
+        });
         await connection.execute(
             `UPDATE citas
             SET fecha_hora = ?, duracion_minutos = ?
             WHERE id_cita = ? AND id_usuario = ?`,
             [
-                `${newStart.value.replace('T', ' ')}:00`,
+                newDateTime,
                 duration,
                 appointmentId,
                 req.usuario.id_usuario

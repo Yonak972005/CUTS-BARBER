@@ -1074,10 +1074,32 @@ function restoreSession() {
             throw new Error('Los datos de sesión no tienen un formato válido.');
         }
         showAccount(user);
+        validateStoredSession(token);
     } catch (error) {
         console.error('No se pudo restaurar la sesión guardada:', error);
         sessionStorage.removeItem(AUTH_TOKEN_KEY);
         sessionStorage.removeItem(AUTH_USER_KEY);
+    }
+}
+
+async function validateStoredSession(token) {
+    try {
+        const response = await fetch(`${API_BASE_URL}/protegida`, {
+            headers: { Authorization: `Bearer ${token}` }
+        });
+        if (response.status === 401 && sessionStorage.getItem(AUTH_TOKEN_KEY) === token) {
+            sessionStorage.removeItem(AUTH_TOKEN_KEY);
+            sessionStorage.removeItem(AUTH_USER_KEY);
+            currentUser = null;
+            restoreAuthButton();
+            showLoginForm();
+            showToast('Tu sesión terminó. Inicia sesión de nuevo.');
+        } else if (!response.ok && response.status !== 401) {
+            showToast('No se pudo comprobar tu sesión. Intenta de nuevo más tarde.');
+        }
+    } catch (error) {
+        console.error('No se pudo comprobar la sesión:', error);
+        showToast('No se pudo comprobar tu sesión. Revisa tu conexión.');
     }
 }
 
@@ -1370,6 +1392,7 @@ changePasswordForm.addEventListener('submit', (event) => {
         password_actual: formData.get('password_actual'),
         password_nueva: passwordNueva
     }, (result) => {
+        sessionStorage.setItem(AUTH_TOKEN_KEY, result.token);
         hideAccountSettings();
         authDialog.close();
         showToast('Contraseña cambiada correctamente.');

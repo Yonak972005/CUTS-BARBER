@@ -1,5 +1,5 @@
 const { createMailConfiguration } = require('./correo');
-const { getPushConfiguration } = require('./notificacionesPush');
+const { getPushConfiguration, sendPushNotificationToUser } = require('./notificacionesPush');
 
 async function removeExpiredAppointments(db) {
     const [result] = await db.execute(
@@ -15,7 +15,9 @@ async function removeExpiredAppointments(db) {
 
 async function sendAppointmentReminders(db, mailConfiguration) {
     const [appointments] = await db.execute(
-        `SELECT c.id_cita, c.fecha_hora, u.nombre AS cliente, u.email,
+        `SELECT c.id_cita, c.id_usuario, c.id_servicio, c.id_empleado, c.fecha_hora,
+            DATE_FORMAT(c.fecha_hora, '%Y-%m-%d %H:%i:%s') AS fecha_hora_snapshot,
+            u.nombre AS cliente, u.email,
             s.nombre AS servicio, e.nombre AS barbero
         FROM citas c
         INNER JOIN usuarios u ON u.id_usuario = c.id_usuario
@@ -36,15 +38,20 @@ async function sendAppointmentReminders(db, mailConfiguration) {
     );
 
     for (const appointment of appointments) {
+        const snapshot = [
+            appointment.id_cita, appointment.id_usuario, appointment.id_servicio,
+            appointment.id_empleado, appointment.fecha_hora_snapshot
+        ];
         const [claim] = await db.execute(
             `UPDATE citas SET recordatorio_email_intentado_en = UTC_TIMESTAMP()
             WHERE id_cita = ? AND recordatorio_email_enviado_en IS NULL
+                AND id_usuario = ? AND id_servicio = ? AND id_empleado = ? AND fecha_hora = ?
                 AND estado IN ('PENDIENTE', 'CONFIRMADA')
                 AND (
                     recordatorio_email_intentado_en IS NULL
                     OR recordatorio_email_intentado_en < DATE_SUB(UTC_TIMESTAMP(), INTERVAL 10 MINUTE)
                 )`,
-            [appointment.id_cita]
+            snapshot
         );
         if (claim.affectedRows !== 1) {
             continue;
@@ -71,14 +78,18 @@ async function sendAppointmentReminders(db, mailConfiguration) {
                 `UPDATE citas
                 SET recordatorio_email_enviado_en = UTC_TIMESTAMP(),
                     recordatorio_email_intentado_en = NULL
-                WHERE id_cita = ?`,
-                [appointment.id_cita]
+                WHERE id_cita = ? AND id_usuario = ? AND id_servicio = ?
+                    AND id_empleado = ? AND fecha_hora = ?
+                    AND recordatorio_email_intentado_en IS NOT NULL`,
+                snapshot
             );
         } catch (error) {
             await db.execute(
                 `UPDATE citas SET recordatorio_email_intentado_en = NULL
-                WHERE id_cita = ? AND recordatorio_email_enviado_en IS NULL`,
-                [appointment.id_cita]
+                WHERE id_cita = ? AND id_usuario = ? AND id_servicio = ?
+                    AND id_empleado = ? AND fecha_hora = ?
+                    AND recordatorio_email_enviado_en IS NULL`,
+                snapshot
             );
             console.error(`No se pudo enviar el recordatorio para la cita ${appointment.id_cita}:`, error);
         }
@@ -87,7 +98,9 @@ async function sendAppointmentReminders(db, mailConfiguration) {
 
 async function sendAppointmentPushReminders(db, pushClient) {
     const [appointments] = await db.execute(
-        `SELECT c.id_cita, c.id_usuario, c.fecha_hora, s.nombre AS servicio,
+        `SELECT c.id_cita, c.id_usuario, c.id_servicio, c.id_empleado, c.fecha_hora,
+            DATE_FORMAT(c.fecha_hora, '%Y-%m-%d %H:%i:%s') AS fecha_hora_snapshot,
+            s.nombre AS servicio,
             e.nombre AS barbero
         FROM citas c
         INNER JOIN usuarios u ON u.id_usuario = c.id_usuario
@@ -112,27 +125,25 @@ async function sendAppointmentPushReminders(db, pushClient) {
     );
 
     for (const appointment of appointments) {
+        const snapshot = [
+            appointment.id_cita, appointment.id_usuario, appointment.id_servicio,
+            appointment.id_empleado, appointment.fecha_hora_snapshot
+        ];
         const [claim] = await db.execute(
             `UPDATE citas SET recordatorio_push_intentado_en = UTC_TIMESTAMP()
             WHERE id_cita = ? AND recordatorio_push_enviado_en IS NULL
+                AND id_usuario = ? AND id_servicio = ? AND id_empleado = ? AND fecha_hora = ?
                 AND estado IN ('PENDIENTE', 'CONFIRMADA')
                 AND (
                     recordatorio_push_intentado_en IS NULL
                     OR recordatorio_push_intentado_en < DATE_SUB(UTC_TIMESTAMP(), INTERVAL 1 MINUTE)
                 )`,
-            [appointment.id_cita]
+            snapshot
         );
         if (claim.affectedRows !== 1) {
             continue;
         }
 
-        const [subscriptions] = await db.execute(
-            `SELECT id_suscripcion, endpoint, p256dh, auth_key
-            FROM suscripciones_push
-            WHERE id_usuario = ?`,
-            [appointment.id_usuario]
-        );
-        let delivered = 0;
         const appointmentDate = new Date(appointment.fecha_hora).toLocaleString('es-CO', {
             timeZone: 'America/Bogota',
             dateStyle: 'medium',
@@ -146,37 +157,19 @@ async function sendAppointmentPushReminders(db, pushClient) {
                 'http://127.0.0.1:5500/Barberia/Fronted/index.html'
         });
 
-        for (const subscription of subscriptions) {
-            try {
-                await pushClient.sendNotification(
-                    {
-                        endpoint: subscription.endpoint,
-                        keys: { p256dh: subscription.p256dh, auth: subscription.auth_key }
-                    },
-                    payload,
-                    { TTL: 60 * 60, urgency: 'high' }
-                );
-                delivered += 1;
-            } catch (error) {
-                if ([404, 410].includes(error.statusCode)) {
-                    await db.execute(
-                        'DELETE FROM suscripciones_push WHERE id_suscripcion = ?',
-                        [subscription.id_suscripcion]
-                    );
-                }
-                console.error(
-                    `No se pudo enviar push para la cita ${appointment.id_cita} (HTTP ${error.statusCode || 'desconocido'}).`
-                );
-            }
-        }
+        const delivered = await sendPushNotificationToUser(
+            db, appointment.id_usuario, payload, pushClient
+        );
 
         if (delivered > 0) {
             await db.execute(
                 `UPDATE citas
                 SET recordatorio_push_enviado_en = UTC_TIMESTAMP(),
                     recordatorio_push_intentado_en = NULL
-                WHERE id_cita = ?`,
-                [appointment.id_cita]
+                WHERE id_cita = ? AND id_usuario = ? AND id_servicio = ?
+                    AND id_empleado = ? AND fecha_hora = ?
+                    AND recordatorio_push_intentado_en IS NOT NULL`,
+                snapshot
             );
         }
     }
@@ -227,4 +220,4 @@ function startScheduledTasks(db) {
     setInterval(runCleanup, 15 * 60 * 1000);
 }
 
-module.exports = { startScheduledTasks };
+module.exports = { startScheduledTasks, sendAppointmentReminders, sendAppointmentPushReminders };

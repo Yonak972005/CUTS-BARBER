@@ -1,7 +1,8 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const {
-    notifyBarberOfNewAppointment
+    notifyBarberOfNewAppointment,
+    sendPushNotificationToUser
 } = require('../servicios/notificacionesPush');
 
 function createDatabase(appointment, subscriptions) {
@@ -74,4 +75,31 @@ test('does not request push configuration when the barber has no registered devi
 
     assert.equal(await notifyBarberOfNewAppointment(db, 42), 0);
     assert.equal(db.calls.length, 2);
+});
+
+test('removes expired subscriptions and counts only successful deliveries', async (t) => {
+    const subscriptions = [
+        { id_suscripcion: 1, endpoint: 'expired', p256dh: 'key', auth_key: 'auth' },
+        { id_suscripcion: 2, endpoint: 'valid', p256dh: 'key', auth_key: 'auth' }
+    ];
+    const deleted = [];
+    const db = {
+        async execute(query, parameters) {
+            if (query.includes('SELECT')) return [subscriptions];
+            if (query.includes('DELETE')) {
+                deleted.push(parameters[0]);
+                return [{ affectedRows: 1 }];
+            }
+            throw new Error('Unexpected query');
+        }
+    };
+    const client = {
+        async sendNotification(subscription) {
+            if (subscription.endpoint === 'expired') throw { statusCode: 410 };
+        }
+    };
+    t.mock.method(console, 'error', () => {});
+
+    assert.equal(await sendPushNotificationToUser(db, 7, '{}', client), 1);
+    assert.deepEqual(deleted, [1]);
 });

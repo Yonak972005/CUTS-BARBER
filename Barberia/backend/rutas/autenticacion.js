@@ -4,11 +4,11 @@ const router = express.Router();
 
 const db = require('../config/db');
 const bcrypt = require('bcryptjs');
-const jwt = require('jsonwebtoken');
 const crypto = require('crypto');
 const { rateLimit } = require('express-rate-limit');
 const { autenticar } = require('../middleware/autenticacion');
 const { createMailConfiguration } = require('../servicios/correo');
+const { createSessionToken } = require('../servicios/sesiones');
 
 const passwordRecoveryLimiter = rateLimit({
     windowMs: 15 * 60 * 1000,
@@ -150,14 +150,7 @@ router.post('/registro', async (req, res) => {
             email,
             id_rol
         };
-        const token = jwt.sign(
-            {
-                id_usuario: usuario.id_usuario,
-                id_rol: usuario.id_rol
-            },
-            process.env.JWT_SECRET,
-            { expiresIn: '2h' }
-        );
+        const token = createSessionToken(usuario, password_hash);
 
         // 8. Responder con la sesión iniciada
         res.status(201).json({
@@ -254,16 +247,7 @@ router.post('/login', async (req, res) => {
         }
 
         // 8. Generar token
-        const token = jwt.sign(
-            {
-                id_usuario: usuario.id_usuario,
-                id_rol: usuario.id_rol
-            },
-            process.env.JWT_SECRET,
-            {
-                expiresIn: '2h'
-            }
-        );
+        const token = createSessionToken(usuario, usuario.password_hash);
 
         // 9. Responder con el token y datos del usuario
         res.status(200).json({
@@ -803,7 +787,8 @@ router.patch('/cuenta/contrasena', autenticar, async (req, res) => {
         transactionStarted = false;
 
         return res.status(200).json({
-            mensaje: 'La contraseña se actualizó correctamente.'
+            mensaje: 'La contraseña se actualizó correctamente.',
+            token: createSessionToken(req.usuario, passwordHash)
         });
     } catch (error) {
         if (connection && transactionStarted) {

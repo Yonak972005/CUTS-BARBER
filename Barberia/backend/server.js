@@ -24,6 +24,9 @@ const { autenticar } = require('./middleware/autenticacion');
 
 // Inicializar Express
 const app = express();
+if (process.env.RENDER === 'true') {
+    app.set('trust proxy', 1);
+}
 
 const allowedFrontendOrigins = new Set(
     (process.env.FRONTEND_ORIGINS || 'http://127.0.0.1:5500,http://localhost:5500')

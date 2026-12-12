@@ -1,3 +1,16 @@
+async function resetChangedAppointmentReminders(connection, appointmentId, values) {
+    await connection.execute(
+        `UPDATE citas SET recordatorio_email_enviado_en = NULL,
+            recordatorio_email_intentado_en = NULL,
+            recordatorio_push_enviado_en = NULL,
+            recordatorio_push_intentado_en = NULL
+        WHERE id_cita = ? AND NOT (
+            id_usuario <=> ? AND id_servicio <=> ? AND id_empleado <=> ? AND fecha_hora <=> ?
+        )`,
+        [appointmentId, values.id_usuario, values.id_servicio, values.id_empleado, values.fecha_hora]
+    );
+}
+
 async function finalizeCompletedAppointment(connection, appointmentId) {
     const [appointments] = await connection.execute(
         `SELECT c.id_cita, c.id_usuario, c.id_empleado, c.id_servicio, u.id_rol,
@@ -51,4 +64,4 @@ async function finalizeCompletedAppointment(connection, appointmentId) {
     }
 }
 
-module.exports = { finalizeCompletedAppointment };
+module.exports = { finalizeCompletedAppointment, resetChangedAppointmentReminders };
