@@ -36,6 +36,16 @@ Al desplegar la validación de sesiones vinculada a la contraseña, las sesiones
 anteriores al cambio deben iniciar sesión nuevamente. Los cambios posteriores
 de contraseña invalidan las demás sesiones y conservan la sesión que los hizo.
 
+Las sesiones nuevas duran 30 días y se guardan en el almacenamiento local del
+navegador; cerrar sesión las elimina de ese navegador. El correo se recuerda en
+una cookie durante 30 días, sin guardar la contraseña. No se recomienda usar
+esta función en dispositivos compartidos. Cerrar sesión no revoca copias del
+token; cambiar la contraseña sí invalida las sesiones anteriores.
+
+Las notificaciones requieren HTTPS, permiso del usuario y configuración Web
+Push en el servidor. El navegador puede exigir instalar la aplicación en la
+pantalla de inicio antes de permitirlas.
+
 En Render se confía en un solo proxy inverso para aplicar límites por dirección.
 Si se añade otro proxy delante del servicio, verifica la cadena de proxies y la
 IP detectada antes de cambiar esta configuración.

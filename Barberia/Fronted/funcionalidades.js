@@ -24,6 +24,7 @@ const adminPanelButton = document.querySelector('#admin-panel-button');
 const barberPanelButton = document.querySelector('#barber-panel-button');
 const enableNotificationsButton = document.querySelector('#enable-notifications-button');
 const notificationSettingsMessage = document.querySelector('#notification-settings-message');
+const notificationPrompt = document.querySelector('#notification-prompt');
 const reviewDialog = document.querySelector('#review-dialog');
 const reviewForm = document.querySelector('#review-form');
 const reviewMessage = document.querySelector('#review-message');
@@ -90,10 +91,41 @@ function showToast(message) {
     }, 4500);
 }
 
+function hideVisiblePasswords(container) {
+    container.querySelectorAll('[data-password-toggle]').forEach((button) => {
+        const input = document.getElementById(button.dataset.passwordToggle);
+        input.type = 'password';
+        button.textContent = 'Mostrar contraseña';
+        button.setAttribute('aria-pressed', 'false');
+    });
+}
+
 function clearPasswordInputs() {
+    hideVisiblePasswords(authDialog);
     authDialog.querySelectorAll('input[type="password"]').forEach((input) => {
         input.value = '';
     });
+}
+
+function rememberLoginEmail(email) {
+    if (typeof email !== 'string' || !email.includes('@')) {
+        return;
+    }
+    const secure = window.location.protocol === 'https:' ? '; Secure' : '';
+    document.cookie = `cutsbarber.email=${encodeURIComponent(email)}; Max-Age=2592000; Path=/; SameSite=Lax${secure}`;
+}
+
+function offerNotifications(user) {
+    notificationPrompt.hidden = !(
+        [3, 4].includes(Number(user.id_rol)) &&
+        window.isSecureContext &&
+        'Notification' in window &&
+        'serviceWorker' in navigator &&
+        'PushManager' in window &&
+        Notification.permission !== 'denied' &&
+        !(localStorage.getItem(PUSH_NOTIFICATIONS_KEY) === 'true' &&
+            localStorage.getItem(PUSH_NOTIFICATIONS_USER_KEY) === String(user.id_usuario))
+    );
 }
 
 function hideDeleteAccountPanel() {
@@ -106,6 +138,7 @@ function hideDeleteAccountPanel() {
 function hideAccountSettings() {
     contactSettings.hidden = true;
     passwordSettings.hidden = true;
+    hideVisiblePasswords(passwordSettings);
     contactForm.reset();
     changePasswordForm.reset();
 }
@@ -335,7 +368,7 @@ async function protectedApiRequest(path, options) {
             ...options,
             headers: {
                 ...(options?.body ? { 'Content-Type': 'application/json' } : {}),
-                Authorization: `Bearer ${sessionStorage.getItem(AUTH_TOKEN_KEY)}`,
+                Authorization: `Bearer ${localStorage.getItem(AUTH_TOKEN_KEY)}`,
                 ...options?.headers
             }
         });
@@ -1035,7 +1068,7 @@ bookingForm.addEventListener('submit', async (event) => {
             method: 'POST',
             headers: {
                 'Content-Type': 'application/json',
-                Authorization: `Bearer ${sessionStorage.getItem(AUTH_TOKEN_KEY)}`
+                Authorization: `Bearer ${localStorage.getItem(AUTH_TOKEN_KEY)}`
             },
             body: JSON.stringify({
                 id_servicio: bookingForm.elements.id_servicio.value,
@@ -1059,12 +1092,12 @@ bookingForm.addEventListener('submit', async (event) => {
 });
 
 function restoreSession() {
-    const token = sessionStorage.getItem(AUTH_TOKEN_KEY);
-    const storedUser = sessionStorage.getItem(AUTH_USER_KEY);
+    const token = localStorage.getItem(AUTH_TOKEN_KEY);
+    const storedUser = localStorage.getItem(AUTH_USER_KEY);
 
     if (!token || !storedUser) {
-        sessionStorage.removeItem(AUTH_TOKEN_KEY);
-        sessionStorage.removeItem(AUTH_USER_KEY);
+        localStorage.removeItem(AUTH_TOKEN_KEY);
+        localStorage.removeItem(AUTH_USER_KEY);
         return;
     }
 
@@ -1077,8 +1110,8 @@ function restoreSession() {
         validateStoredSession(token);
     } catch (error) {
         console.error('No se pudo restaurar la sesión guardada:', error);
-        sessionStorage.removeItem(AUTH_TOKEN_KEY);
-        sessionStorage.removeItem(AUTH_USER_KEY);
+        localStorage.removeItem(AUTH_TOKEN_KEY);
+        localStorage.removeItem(AUTH_USER_KEY);
     }
 }
 
@@ -1087,14 +1120,14 @@ async function validateStoredSession(token) {
         const response = await fetch(`${API_BASE_URL}/protegida`, {
             headers: { Authorization: `Bearer ${token}` }
         });
-        if (response.status === 401 && sessionStorage.getItem(AUTH_TOKEN_KEY) === token) {
-            sessionStorage.removeItem(AUTH_TOKEN_KEY);
-            sessionStorage.removeItem(AUTH_USER_KEY);
+        if ([401, 403].includes(response.status) && localStorage.getItem(AUTH_TOKEN_KEY) === token) {
+            localStorage.removeItem(AUTH_TOKEN_KEY);
+            localStorage.removeItem(AUTH_USER_KEY);
             currentUser = null;
             restoreAuthButton();
             showLoginForm();
             showToast('Tu sesión terminó. Inicia sesión de nuevo.');
-        } else if (!response.ok && response.status !== 401) {
+        } else if (!response.ok && ![401, 403].includes(response.status)) {
             showToast('No se pudo comprobar tu sesión. Intenta de nuevo más tarde.');
         }
     } catch (error) {
@@ -1139,7 +1172,7 @@ async function submitAccountForm(form, endpoint, payload, onSuccess) {
             method: 'PATCH',
             headers: {
                 'Content-Type': 'application/json',
-                Authorization: `Bearer ${sessionStorage.getItem(AUTH_TOKEN_KEY)}`
+                Authorization: `Bearer ${localStorage.getItem(AUTH_TOKEN_KEY)}`
             },
             body: JSON.stringify(payload)
         });
@@ -1203,7 +1236,24 @@ authButton.addEventListener('click', () => {
 
 document.querySelector('.auth-close').addEventListener('click', () => authDialog.close());
 authDialog.addEventListener('close', clearPasswordInputs);
-window.addEventListener('pagehide', clearPasswordInputs);
+
+document.querySelectorAll('[data-password-toggle]').forEach((button) => {
+    button.addEventListener('click', () => {
+        const input = document.getElementById(button.dataset.passwordToggle);
+        const visible = input.type === 'password';
+        input.type = visible ? 'text' : 'password';
+        button.textContent = visible ? 'Ocultar contraseña' : 'Mostrar contraseña';
+        button.setAttribute('aria-pressed', String(visible));
+    });
+});
+
+document.querySelector('#notification-prompt-enable').addEventListener('click', () => {
+    notificationPrompt.hidden = true;
+    enableNotificationsButton.click();
+});
+document.querySelector('#notification-prompt-dismiss').addEventListener('click', () => {
+    notificationPrompt.hidden = true;
+});
 
 adminPanelButton.addEventListener('click', () => {
     window.location.href = 'admin.html';
@@ -1265,6 +1315,9 @@ enableNotificationsButton.addEventListener('click', async () => {
         updateNotificationSettings(
             notificationSettingsMessage.textContent
         );
+        if (!authDialog.open) {
+            showToast(notificationSettingsMessage.textContent);
+        }
     }
 });
 
@@ -1363,7 +1416,8 @@ contactForm.addEventListener('submit', (event) => {
 
     submitAccountForm(contactForm, 'contacto', payload, (result) => {
         currentUser = { ...currentUser, ...result.usuario };
-        sessionStorage.setItem(AUTH_USER_KEY, JSON.stringify(currentUser));
+        localStorage.setItem(AUTH_USER_KEY, JSON.stringify(currentUser));
+        rememberLoginEmail(currentUser.email);
         accountEmail.textContent = currentUser.email;
         accountPhone.textContent = currentUser.telefono;
         contactForm.elements.email.value = currentUser.email;
@@ -1392,7 +1446,7 @@ changePasswordForm.addEventListener('submit', (event) => {
         password_actual: formData.get('password_actual'),
         password_nueva: passwordNueva
     }, (result) => {
-        sessionStorage.setItem(AUTH_TOKEN_KEY, result.token);
+        localStorage.setItem(AUTH_TOKEN_KEY, result.token);
         hideAccountSettings();
         authDialog.close();
         showToast('Contraseña cambiada correctamente.');
@@ -1423,10 +1477,12 @@ loginForm.addEventListener('submit', (event) => {
             throw new Error('El servidor no devolvió los datos de sesión esperados.');
         }
 
-        sessionStorage.setItem(AUTH_TOKEN_KEY, result.token);
-        sessionStorage.setItem(AUTH_USER_KEY, JSON.stringify(result.usuario));
+        localStorage.setItem(AUTH_TOKEN_KEY, result.token);
+        localStorage.setItem(AUTH_USER_KEY, JSON.stringify(result.usuario));
+        rememberLoginEmail(result.usuario.email);
         showAccount(result.usuario);
         authDialog.close();
+        offerNotifications(result.usuario);
         showToast(result.mensaje || 'Inicio de sesión exitoso.');
     });
 });
@@ -1500,11 +1556,13 @@ registerForm.addEventListener('submit', (event) => {
             throw new Error('El servidor no devolvió los datos de sesión esperados.');
         }
 
-        sessionStorage.setItem(AUTH_TOKEN_KEY, result.token);
-        sessionStorage.setItem(AUTH_USER_KEY, JSON.stringify(result.usuario));
+        localStorage.setItem(AUTH_TOKEN_KEY, result.token);
+        localStorage.setItem(AUTH_USER_KEY, JSON.stringify(result.usuario));
+        rememberLoginEmail(result.usuario.email);
         registerForm.reset();
         showAccount(result.usuario);
         authDialog.close();
+        offerNotifications(result.usuario);
         showToast(result.mensaje || 'Cuenta creada. Ya puedes reservar tu cita.');
     });
 });
@@ -1555,8 +1613,9 @@ resetForm.addEventListener('submit', (event) => {
 
 document.querySelector('#logout-button').addEventListener('click', () => {
     const wasBarber = Number(currentUser?.id_rol) === 3;
-    sessionStorage.removeItem(AUTH_TOKEN_KEY);
-    sessionStorage.removeItem(AUTH_USER_KEY);
+    localStorage.removeItem(AUTH_TOKEN_KEY);
+    localStorage.removeItem(AUTH_USER_KEY);
+    notificationPrompt.hidden = true;
     hideAccountSettings();
     hideDeleteAccountPanel();
     currentUser = null;
@@ -1601,7 +1660,7 @@ deleteAccountButton.addEventListener('click', async () => {
         return;
     }
 
-    const token = sessionStorage.getItem(AUTH_TOKEN_KEY);
+    const token = localStorage.getItem(AUTH_TOKEN_KEY);
     deleteAccountButton.disabled = true;
     setMessage('Eliminando la cuenta…', 'info');
 
@@ -1620,8 +1679,9 @@ deleteAccountButton.addEventListener('click', async () => {
             throw new Error(result.mensaje || 'No se pudo eliminar la cuenta.');
         }
 
-        sessionStorage.removeItem(AUTH_TOKEN_KEY);
-        sessionStorage.removeItem(AUTH_USER_KEY);
+        localStorage.removeItem(AUTH_TOKEN_KEY);
+        localStorage.removeItem(AUTH_USER_KEY);
+        notificationPrompt.hidden = true;
         hideDeleteAccountPanel();
         const wasBarber = Number(currentUser?.id_rol) === 3;
         currentUser = null;
@@ -1654,6 +1714,35 @@ authDialog.addEventListener('click', (event) => {
 });
 
 updateBookingAccess();
+window.addEventListener('storage', (event) => {
+    if (event.key !== AUTH_TOKEN_KEY) {
+        return;
+    }
+    if (event.newValue) {
+        window.location.reload();
+    } else if (currentUser) {
+        notificationPrompt.hidden = true;
+        if (reviewDialog.open) {
+            reviewDialog.close();
+        }
+        currentReview = null;
+        restoreAuthButton();
+        showLoginForm();
+        showToast('La sesión se cerró en otra pestaña.');
+    }
+});
+const rememberedEmailCookie = document.cookie.split('; ').find((cookie) =>
+    cookie.startsWith('cutsbarber.email=')
+);
+if (rememberedEmailCookie) {
+    try {
+        loginForm.elements.identificador.value = decodeURIComponent(
+            rememberedEmailCookie.slice('cutsbarber.email='.length)
+        );
+    } catch (error) {
+        console.error('No se pudo leer el correo guardado:', error);
+    }
+}
 restoreSession();
 window.setInterval(() => {
     loadPendingReviews();
@@ -1677,15 +1766,15 @@ if (resetToken || reactivationToken) {
 }
 
 if (resetToken) {
-    sessionStorage.removeItem(AUTH_TOKEN_KEY);
-    sessionStorage.removeItem(AUTH_USER_KEY);
+    localStorage.removeItem(AUTH_TOKEN_KEY);
+    localStorage.removeItem(AUTH_USER_KEY);
     currentUser = null;
     restoreAuthButton();
     showResetForm(resetToken);
     authDialog.showModal();
 } else if (reactivationToken) {
-    sessionStorage.removeItem(AUTH_TOKEN_KEY);
-    sessionStorage.removeItem(AUTH_USER_KEY);
+    localStorage.removeItem(AUTH_TOKEN_KEY);
+    localStorage.removeItem(AUTH_USER_KEY);
     currentUser = null;
     restoreAuthButton();
     showLoginForm();

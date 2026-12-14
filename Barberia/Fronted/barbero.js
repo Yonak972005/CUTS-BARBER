@@ -2,7 +2,7 @@ const API_BASE_URL = window.CUTS_BARBER_API_BASE_URL;
 const BARBER_API_URL = `${API_BASE_URL}/barberos`;
 const BARBER_TOKEN_KEY = 'cutsbarber.token';
 const BARBER_USER_KEY = 'cutsbarber.user';
-const barberToken = sessionStorage.getItem(BARBER_TOKEN_KEY);
+const barberToken = localStorage.getItem(BARBER_TOKEN_KEY);
 const dayNames = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'];
 const scheduleHourSlots = Array.from({ length: 23 }, (_, hour) => ({
     hora_inicio: `${String(hour).padStart(2, '0')}:00`,
@@ -29,7 +29,7 @@ let barberBlocksLoaded = false;
 
 function getStoredUser() {
     try {
-        return JSON.parse(sessionStorage.getItem(BARBER_USER_KEY) || 'null');
+        return JSON.parse(localStorage.getItem(BARBER_USER_KEY) || 'null');
     } catch {
         return null;
     }
@@ -708,9 +708,15 @@ document.querySelectorAll('#barber-navigation a').forEach((link) => {
 });
 
 document.querySelector('#barber-logout').addEventListener('click', () => {
-    sessionStorage.removeItem(BARBER_TOKEN_KEY);
-    sessionStorage.removeItem(BARBER_USER_KEY);
+    localStorage.removeItem(BARBER_TOKEN_KEY);
+    localStorage.removeItem(BARBER_USER_KEY);
     window.location.href = 'index.html';
+});
+
+window.addEventListener('storage', (event) => {
+    if (event.key === BARBER_TOKEN_KEY) {
+        window.location.replace(event.newValue ? 'barbero.html' : 'index.html');
+    }
 });
 
 const storedUser = getStoredUser();

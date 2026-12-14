@@ -7,4 +7,12 @@
     window.CUTS_BARBER_API_BASE_URL = (
         window.CUTS_BARBER_API_BASE_URL || defaultApiBaseUrl
     ).replace(/\/+$/, '');
+
+    for (const key of ['cutsbarber.token', 'cutsbarber.user']) {
+        const previousValue = sessionStorage.getItem(key);
+        if (previousValue && !localStorage.getItem(key)) {
+            localStorage.setItem(key, previousValue);
+        }
+        sessionStorage.removeItem(key);
+    }
 })();

@@ -45,7 +45,7 @@
 
     <!-- Estilos -->
     <link rel="stylesheet" href="reset.css">
-    <link rel="stylesheet" href="style_mobile.css?v=customer-appointments-2">
+    <link rel="stylesheet" href="style_mobile.css?v=session-password-2">
     <link rel="stylesheet" href="style_pc.css?v=barber-booking-1">
     <link rel="stylesheet" href="style_footer.css">
     <script defer src="/_vercel/speed-insights/script.js"></script>
@@ -94,12 +94,13 @@
 
     <p class="auth-message" id="auth-message" role="status" aria-live="polite" hidden></p>
 
-    <form class="auth-form" id="login-form" autocomplete="off">
+    <form class="auth-form" id="login-form">
         <label for="login-identifier">Correo o teléfono</label>
         <input id="login-identifier" name="identificador" type="text" autocomplete="username" required>
 
         <label for="login-password">Contraseña</label>
-        <input id="login-password" name="password" type="password" autocomplete="off" required>
+        <input id="login-password" name="password" type="password" autocomplete="current-password" required>
+        <button class="password-toggle" type="button" data-password-toggle="login-password" aria-controls="login-password" aria-pressed="false">Mostrar contraseña</button>
 
         <button class="auth-submit" type="submit">Iniciar sesión</button>
         <p class="auth-switch">
@@ -147,12 +148,14 @@
         </p>
     </form>
 
-    <form class="auth-form" id="reset-form" autocomplete="off" hidden>
+    <form class="auth-form" id="reset-form" hidden>
         <label for="reset-password">Nueva contraseña</label>
-        <input id="reset-password" name="password" type="password" autocomplete="off" minlength="8" maxlength="72" aria-describedby="reset-password-hint" required>
+        <input id="reset-password" name="password" type="password" autocomplete="new-password" minlength="8" maxlength="72" aria-describedby="reset-password-hint" required>
+        <button class="password-toggle" type="button" data-password-toggle="reset-password" aria-controls="reset-password" aria-pressed="false">Mostrar contraseña</button>
         <p class="auth-hint" id="reset-password-hint">Entre 8 y 72 caracteres; incluye mayúscula, minúscula, número y carácter especial.</p>
         <label for="reset-password-confirm">Confirmar contraseña</label>
-        <input id="reset-password-confirm" name="confirm-password" type="password" autocomplete="off" minlength="8" maxlength="72" required>
+        <input id="reset-password-confirm" name="confirm-password" type="password" autocomplete="new-password" minlength="8" maxlength="72" required>
+        <button class="password-toggle" type="button" data-password-toggle="reset-password-confirm" aria-controls="reset-password-confirm" aria-pressed="false">Mostrar contraseña</button>
         <button class="auth-submit" type="submit">Guardar nueva contraseña</button>
     </form>
 
@@ -215,11 +218,14 @@
             <form class="account-settings-form" id="change-password-form">
                 <label for="current-password">Contraseña actual</label>
                 <input id="current-password" name="password_actual" type="password" autocomplete="current-password" required>
+                <button class="password-toggle" type="button" data-password-toggle="current-password" aria-controls="current-password" aria-pressed="false">Mostrar contraseña</button>
                 <label for="new-password">Nueva contraseña</label>
                 <input id="new-password" name="password_nueva" type="password" autocomplete="new-password" minlength="8" maxlength="72" aria-describedby="change-password-hint" required>
+                <button class="password-toggle" type="button" data-password-toggle="new-password" aria-controls="new-password" aria-pressed="false">Mostrar contraseña</button>
                 <p class="auth-hint" id="change-password-hint">Entre 8 y 72 caracteres; incluye mayúscula, minúscula, número y carácter especial.</p>
                 <label for="confirm-new-password">Confirmar nueva contraseña</label>
                 <input id="confirm-new-password" name="confirm-password" type="password" autocomplete="new-password" minlength="8" maxlength="72" required>
+                <button class="password-toggle" type="button" data-password-toggle="confirm-new-password" aria-controls="confirm-new-password" aria-pressed="false">Mostrar contraseña</button>
                 <button class="auth-submit" type="submit">Actualizar contraseña</button>
             </form>
             <button class="auth-submit" id="cancel-password-settings" type="button">Cancelar</button>
@@ -242,6 +248,11 @@
         </section>
     </section>
 </dialog>
+<section class="notification-prompt" id="notification-prompt" aria-label="Permiso de notificaciones" hidden>
+    <p>¿Quieres recibir notificaciones de tus citas en este dispositivo?</p>
+    <button class="auth-submit" id="notification-prompt-enable" type="button">Activar notificaciones</button>
+    <button class="password-toggle" id="notification-prompt-dismiss" type="button">Ahora no</button>
+</section>
 <dialog class="auth-dialog review-dialog" id="review-dialog" aria-labelledby="review-title">
     <div class="auth-dialog-header">
         <div>
@@ -400,8 +411,8 @@
     </div>
 </footer>
 
-<script src="api-config.js?v=production-config-1" defer></script>
-<script src="funcionalidades.js?v=session-password-1" defer></script>
+<script src="api-config.js?v=session-storage-2" defer></script>
+<script src="funcionalidades.js?v=session-password-2" defer></script>
 <script>
     if (!['localhost', '127.0.0.1'].includes(window.location.hostname)) {
         window.va = window.va || function () {

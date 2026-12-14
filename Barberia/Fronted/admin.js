@@ -1,7 +1,7 @@
 const ADMIN_API_URL = window.CUTS_BARBER_API_BASE_URL;
 const ADMIN_TOKEN_KEY = 'cutsbarber.token';
 const ADMIN_USER_KEY = 'cutsbarber.user';
-const adminToken = sessionStorage.getItem(ADMIN_TOKEN_KEY);
+const adminToken = localStorage.getItem(ADMIN_TOKEN_KEY);
 const adminMessage = document.querySelector('#admin-message');
 const adminSidebar = document.querySelector('.admin-sidebar');
 const adminMenuToggle = document.querySelector('#admin-menu-toggle');
@@ -869,16 +869,22 @@ document.querySelector('#content-form').addEventListener('submit', async (event)
 });
 
 document.querySelector('#admin-logout').addEventListener('click', () => {
-    sessionStorage.removeItem(ADMIN_TOKEN_KEY);
-    sessionStorage.removeItem(ADMIN_USER_KEY);
+    localStorage.removeItem(ADMIN_TOKEN_KEY);
+    localStorage.removeItem(ADMIN_USER_KEY);
     window.location.href = 'index.html';
+});
+
+window.addEventListener('storage', (event) => {
+    if (event.key === ADMIN_TOKEN_KEY) {
+        window.location.replace(event.newValue ? 'admin.html' : 'index.html');
+    }
 });
 
 if (!adminToken) {
     window.location.replace('index.html');
 } else {
     try {
-        const user = JSON.parse(sessionStorage.getItem(ADMIN_USER_KEY) || 'null');
+        const user = JSON.parse(localStorage.getItem(ADMIN_USER_KEY) || 'null');
         if (!user || ![1, 2].includes(Number(user.id_rol))) {
             window.location.replace('index.html');
         } else {

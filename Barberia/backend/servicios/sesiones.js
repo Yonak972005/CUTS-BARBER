@@ -13,7 +13,7 @@ function createSessionToken(user, passwordHash) {
         id_usuario: user.id_usuario,
         id_rol: user.id_rol,
         password_version: passwordVersion(passwordHash)
-    }, process.env.JWT_SECRET, { expiresIn: '2h' });
+    }, process.env.JWT_SECRET, { expiresIn: '30d' });
 }
 
 module.exports = { createSessionToken, passwordVersion };

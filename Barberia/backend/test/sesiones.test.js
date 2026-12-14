@@ -37,6 +37,8 @@ test('password changes invalidate old sessions while a new session remains valid
     const user = { id_usuario: 12, id_rol: 4, estado: 1, rol: 'CLIENTE', password_hash: 'old-hash' };
     t.mock.method(db, 'execute', async () => [[user]]);
     const oldToken = createSessionToken(user, user.password_hash);
+    const claims = jwt.decode(oldToken);
+    assert.equal(claims.exp - claims.iat, 30 * 24 * 60 * 60);
     assert.equal((await authenticate(oldToken)).user.id_usuario, 12);
 
     user.password_hash = 'new-hash';
