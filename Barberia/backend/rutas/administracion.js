@@ -68,7 +68,7 @@ function serviceValues(body) {
     if (
         !validName(body?.nombre, 100) ||
         typeof body?.descripcion !== 'string' ||
-        body.descripcion.trim().length > 500 ||
+        body.descripcion.trim().length > 2000 ||
         !Number.isFinite(price) ||
         price < 0 ||
         !Number.isInteger(duration) ||
@@ -362,7 +362,7 @@ router.post('/servicios', async (req, res) => {
     const values = serviceValues(req.body);
     if (!values) {
         return res.status(400).json({
-            mensaje: 'Ingresa un nombre, un precio válido y una descripción de hasta 500 caracteres.'
+            mensaje: 'Ingresa un nombre, un precio válido y una descripción de hasta 2000 caracteres.'
         });
     }
 
@@ -434,6 +434,64 @@ router.patch('/servicios/:id/estado', async (req, res) => {
     } catch (error) {
         console.error('Error al cambiar el estado del servicio:', error);
         res.status(500).json({ mensaje: 'No se pudo cambiar el estado del servicio.' });
+    }
+});
+
+router.delete('/servicios/:id', async (req, res) => {
+    const id = validId(req.params.id);
+    if (!id) {
+        return res.status(400).json({ mensaje: 'El identificador del servicio no es válido.' });
+    }
+
+    let connection;
+    try {
+        connection = await db.getConnection();
+        await connection.beginTransaction();
+        const [services] = await connection.execute(
+            'SELECT id_servicio FROM servicios WHERE id_servicio = ? FOR UPDATE',
+            [id]
+        );
+        if (services.length === 0) {
+            await connection.rollback();
+            return res.status(404).json({ mensaje: 'El servicio no existe.' });
+        }
+
+        const [appointments] = await connection.execute(
+            'SELECT id_cita FROM citas WHERE id_servicio = ? LIMIT 1 FOR UPDATE',
+            [id]
+        );
+        if (appointments.length > 0) {
+            await connection.rollback();
+            return res.status(409).json({
+                mensaje: 'No se puede eliminar un servicio con citas registradas. Archívalo para conservar el historial.'
+            });
+        }
+
+        await connection.execute(
+            'DELETE FROM empleado_servicios WHERE id_servicio = ?',
+            [id]
+        );
+        await connection.execute(
+            'DELETE FROM servicios WHERE id_servicio = ?',
+            [id]
+        );
+        await connection.commit();
+        res.json({ mensaje: 'Servicio eliminado.' });
+    } catch (error) {
+        if (connection) {
+            await connection.rollback();
+        }
+        if (error.code === 'ER_ROW_IS_REFERENCED_2') {
+            return res.status(409).json({
+                mensaje: 'No se puede eliminar un servicio que ya tiene registros asociados. Archívalo para conservar el historial.'
+            });
+        }
+        console.error('Error al eliminar el servicio:', error);
+        res.status(500).json({ mensaje: 'No se pudo eliminar el servicio.' });
+    } finally {
+        if (connection) {
+            connection.release();
+        }
     }
 });
 

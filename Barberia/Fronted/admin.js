@@ -117,6 +117,11 @@ function formatPrice(value) {
     }).format(Number(value));
 }
 
+function formatServiceDuration(durationMinutes) {
+    const hours = Number(durationMinutes) / 60;
+    return `${new Intl.NumberFormat('es-CO', { maximumFractionDigits: 2 }).format(hours)} h`;
+}
+
 function formatDate(value, forInput) {
     const date = new Date(value);
     if (Number.isNaN(date.getTime())) {
@@ -195,7 +200,7 @@ function renderServices() {
         (row, service) => {
             makeCell(row, service.nombre);
             makeCell(row, formatPrice(service.precio));
-            makeCell(row, `${service.duracion_minutos} min`);
+            makeCell(row, formatServiceDuration(service.duracion_minutos));
             makeCell(row, service.descripcion || '—');
             const state = document.createElement('td');
             state.append(makeStatus(Number(service.activo) ? 'Activo' : 'Archivado', Number(service.activo) === 1));
@@ -206,7 +211,8 @@ function renderServices() {
                     Number(service.activo) ? 'Archivar' : 'Activar',
                     () => setRecordState('servicios', service.id_servicio, 'activo', !Number(service.activo)),
                     { danger: Number(service.activo) === 1 }
-                )
+                ),
+                makeAction('Eliminar', () => deleteService(service), { danger: true })
             ]);
         }
     );
@@ -511,7 +517,7 @@ function editService(service) {
         id: service.id_servicio,
         nombre: service.nombre,
         precio: service.precio,
-        duracion_minutos: service.duracion_minutos,
+        duracion_horas: (Number(service.duracion_minutos) / 60).toFixed(2),
         descripcion: service.descripcion
     });
 }
@@ -607,6 +613,24 @@ async function setRecordState(resource, id, field, value) {
         });
         await loadAdminData();
         setAdminMessage('Estado actualizado correctamente.', 'success');
+    } catch (error) {
+        setAdminMessage(error.message, 'error');
+    }
+}
+
+async function deleteService(service) {
+    if (!window.confirm(
+        `¿Eliminar permanentemente el servicio ${service.nombre}? No se puede eliminar si tiene citas registradas; en ese caso, archívalo para conservar el historial.`
+    )) {
+        return;
+    }
+
+    try {
+        const result = await adminRequest(`/admin/servicios/${service.id_servicio}`, {
+            method: 'DELETE'
+        });
+        await loadAdminData();
+        setAdminMessage(result.mensaje, 'success');
     } catch (error) {
         setAdminMessage(error.message, 'error');
     }
@@ -782,6 +806,8 @@ document.querySelector('#service-form').addEventListener('submit', async (event)
     event.preventDefault();
     const form = event.currentTarget;
     const values = Object.fromEntries(new FormData(form).entries());
+    values.duracion_minutos = Math.round(Number(values.duracion_horas) * 60);
+    delete values.duracion_horas;
     const id = form.dataset.recordId;
     try {
         await saveRecord(form, `/admin/servicios${id ? `/${id}` : ''}`, id ? 'PUT' : 'POST', values);
@@ -876,7 +902,7 @@ document.querySelector('#admin-logout').addEventListener('click', () => {
 
 window.addEventListener('storage', (event) => {
     if (event.key === ADMIN_TOKEN_KEY) {
-        window.location.replace(event.newValue ? 'admin.html' : 'index.html');
+        window.location.replace(event.newValue ? 'e9c41b7a4d2f.html' : 'index.html');
     }
 });
 

@@ -1,0 +1,2 @@
+ALTER TABLE servicios
+    MODIFY COLUMN descripcion VARCHAR(2000) NOT NULL DEFAULT '';

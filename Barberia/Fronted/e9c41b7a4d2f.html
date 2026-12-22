@@ -115,8 +115,8 @@
                     <h3 id="service-form-title">Nuevo servicio</h3>
                     <label>Nombre<input name="nombre" maxlength="100" required></label>
                     <label>Precio (COP)<input name="precio" type="number" min="0" step="0.01" required></label>
-                    <label>Duración (minutos)<input name="duracion_minutos" type="number" min="15" max="480" step="15" value="60" required></label>
-                    <label>Descripción<textarea name="descripcion" maxlength="500" rows="3"></textarea></label>
+                    <label>Duración (horas)<input name="duracion_horas" type="number" min="0.25" max="8" step="0.01" value="1" required></label>
+                    <label>Descripción<textarea name="descripcion" maxlength="2000" rows="5"></textarea></label>
                     <div class="admin-form-actions">
                         <button class="admin-primary-button" type="submit">Guardar servicio</button>
                         <button class="admin-secondary-button" type="button" data-cancel-editor="service-form">Cancelar</button>

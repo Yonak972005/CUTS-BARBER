@@ -1256,7 +1256,7 @@ document.querySelector('#notification-prompt-dismiss').addEventListener('click',
 });
 
 adminPanelButton.addEventListener('click', () => {
-    window.location.href = 'admin.html';
+    window.location.href = 'e9c41b7a4d2f.html';
 });
 
 barberPanelButton.addEventListener('click', () => {
